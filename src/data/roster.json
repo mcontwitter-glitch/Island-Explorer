@@ -1,0 +1,645 @@
+{
+ "islands": [
+  {
+   "id": 32,
+   "rank": 44,
+   "traits": {
+    "Biome": "Slime",
+    "Background": "Neon Lime",
+    "Crystal": "Purple",
+    "Weather": "Sparkles",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 74,
+   "rank": 3,
+   "traits": {
+    "Biome": "Slime",
+    "Background": "Neon Lime",
+    "Crystal": "Green",
+    "Weather": "Bubbles",
+    "Extra": "Slime Fall"
+   }
+  },
+  {
+   "id": 79,
+   "rank": 75,
+   "traits": {
+    "Biome": "Mountain",
+    "Background": "Cool Slate",
+    "Crystal": "Purple",
+    "Weather": "Sparkles",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 5,
+   "rank": 34,
+   "traits": {
+    "Biome": "Frozen",
+    "Background": "Midnight Frost",
+    "Crystal": "Green",
+    "Weather": "Snow",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 52,
+   "rank": 39,
+   "traits": {
+    "Biome": "Desert",
+    "Background": "Ochre Dawn",
+    "Crystal": "Green",
+    "Weather": "Embers",
+    "Extra": "None"
+   }
+  },
+  {
+   "id": 69,
+   "rank": 26,
+   "traits": {
+    "Biome": "Lava",
+    "Background": "Magma Orange",
+    "Crystal": "Purple",
+    "Weather": "Clear",
+    "Extra": "Lava Fall"
+   }
+  },
+  {
+   "id": 20,
+   "rank": 8,
+   "traits": {
+    "Biome": "Diamond",
+    "Background": "Prism White",
+    "Crystal": "Blue",
+    "Weather": "Sparkles",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 98,
+   "rank": 79,
+   "traits": {
+    "Biome": "Slime",
+    "Background": "Mint Glow",
+    "Crystal": "Gold",
+    "Weather": "Clear",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 56,
+   "rank": 94,
+   "traits": {
+    "Biome": "Mountain",
+    "Background": "Alpine Green",
+    "Crystal": "Purple",
+    "Weather": "Meteor",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 34,
+   "rank": 100,
+   "traits": {
+    "Biome": "Frozen",
+    "Background": "Icy Cyan",
+    "Crystal": "Blue",
+    "Weather": "Clear",
+    "Extra": "None"
+   }
+  },
+  {
+   "id": 19,
+   "rank": 76,
+   "traits": {
+    "Biome": "Desert",
+    "Background": "Amber Noon",
+    "Crystal": "Blue",
+    "Weather": "Sparkles",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 51,
+   "rank": 10,
+   "traits": {
+    "Biome": "Lava",
+    "Background": "Charcoal Ember",
+    "Crystal": "Purple",
+    "Weather": "Embers",
+    "Extra": "Lava Fall"
+   }
+  },
+  {
+   "id": 83,
+   "rank": 9,
+   "traits": {
+    "Biome": "Diamond",
+    "Background": "Cosmic Violet",
+    "Crystal": "Purple",
+    "Weather": "Sparkles",
+    "Extra": "None"
+   }
+  },
+  {
+   "id": 6,
+   "rank": 2,
+   "traits": {
+    "Biome": "Slime",
+    "Background": "Toxic Yellow",
+    "Crystal": "Purple",
+    "Weather": "Sparkles",
+    "Extra": "Slime Fall"
+   }
+  },
+  {
+   "id": 33,
+   "rank": 64,
+   "traits": {
+    "Biome": "Mountain",
+    "Background": "Cool Slate",
+    "Crystal": "Red",
+    "Weather": "Snow",
+    "Extra": "None"
+   }
+  },
+  {
+   "id": 70,
+   "rank": 42,
+   "traits": {
+    "Biome": "Frozen",
+    "Background": "Aurora Blue",
+    "Crystal": "Gold",
+    "Weather": "Snow",
+    "Extra": "None"
+   }
+  },
+  {
+   "id": 65,
+   "rank": 37,
+   "traits": {
+    "Biome": "Desert",
+    "Background": "Amber Noon",
+    "Crystal": "Purple",
+    "Weather": "Embers",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 38,
+   "rank": 23,
+   "traits": {
+    "Biome": "Lava",
+    "Background": "Blood Moon",
+    "Crystal": "Red",
+    "Weather": "Clear",
+    "Extra": "Lava Fall"
+   }
+  },
+  {
+   "id": 11,
+   "rank": 7,
+   "traits": {
+    "Biome": "Diamond",
+    "Background": "Prism White",
+    "Crystal": "Purple",
+    "Weather": "Clear",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 84,
+   "rank": 31,
+   "traits": {
+    "Biome": "Slime",
+    "Background": "Bog Green",
+    "Crystal": "Red",
+    "Weather": "Sparkles",
+    "Extra": "None"
+   }
+  },
+  {
+   "id": 47,
+   "rank": 61,
+   "traits": {
+    "Biome": "Mountain",
+    "Background": "Storm Blue",
+    "Crystal": "Gold",
+    "Weather": "Clear",
+    "Extra": "Waterfall"
+   }
+  },
+  {
+   "id": 25,
+   "rank": 50,
+   "traits": {
+    "Biome": "Frozen",
+    "Background": "Midnight Frost",
+    "Crystal": "Blue",
+    "Weather": "Clear",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 89,
+   "rank": 66,
+   "traits": {
+    "Biome": "Desert",
+    "Background": "Ochre Dawn",
+    "Crystal": "Gold",
+    "Weather": "Meteor",
+    "Extra": "Floating Rocks"
+   }
+  },
+  {
+   "id": 62,
+   "rank": 25,
+   "traits": {
+    "Biome": "Lava",
+    "Background": "Magma Orange",
+    "Crystal": "Red",
+    "Weather": "Sparkles",
+    "Extra": "Lava Fall"
+   }
+  }
+ ],
+ "player": {
+  "id": 9,
+  "traits": {
+   "Background": "Blood",
+   "Cloths": "None",
+   "Drip": "None",
+   "Eyes": "Bloodshot",
+   "Flex": "Gold Cuban",
+   "Fur type": "Lava",
+   "Head": "HALO",
+   "Left hand": "Polly",
+   "Mouth": "Toof",
+   "Right hand": "Tractor"
+  }
+ },
+ "residents": [
+  {
+   "id": 57,
+   "traits": {
+    "Background": "Pink",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Beady",
+    "Flex": "None",
+    "Fur type": "Snow Leopard",
+    "Head": "GD",
+    "Left hand": "None",
+    "Mouth": "Frown",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 5,
+   "traits": {
+    "Background": "Lavender",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Beady",
+    "Flex": "None",
+    "Fur type": "Cold",
+    "Head": "Tradesman",
+    "Left hand": "None",
+    "Mouth": "Toof",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 7,
+   "traits": {
+    "Background": "Teal",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "_Merica",
+    "Flex": "None",
+    "Fur type": "Expelled",
+    "Head": "ABS Bucket",
+    "Left hand": "None",
+    "Mouth": "Labubu",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 6,
+   "traits": {
+    "Background": "Tan",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Icy",
+    "Flex": "None",
+    "Fur type": "Suspended",
+    "Head": "None",
+    "Left hand": "None",
+    "Mouth": "Frown",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 35,
+   "traits": {
+    "Background": "Tan",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Demon Time",
+    "Flex": "None",
+    "Fur type": "Lava",
+    "Head": "Pink Beanie",
+    "Left hand": "None",
+    "Mouth": "Frown",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 33,
+   "traits": {
+    "Background": "Abstract",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Bloodshot",
+    "Flex": "None",
+    "Fur type": "Frozen",
+    "Head": "Blue Bow",
+    "Left hand": "None",
+    "Mouth": "Labubu",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 27,
+   "traits": {
+    "Background": "Grey",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "_Merica",
+    "Flex": "None",
+    "Fur type": "Pink",
+    "Head": "Blue Bow",
+    "Left hand": "None",
+    "Mouth": "Labubu",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 15,
+   "traits": {
+    "Background": "Teal",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Snowboard",
+    "Flex": "None",
+    "Fur type": "Yowie",
+    "Head": "Tradesman",
+    "Left hand": "None",
+    "Mouth": "Abstractifier",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 20,
+   "traits": {
+    "Background": "Wata",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Pink Maxi",
+    "Flex": "None",
+    "Fur type": "Chosen",
+    "Head": "Orange Bow",
+    "Left hand": "None",
+    "Mouth": "Labubu",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 26,
+   "traits": {
+    "Background": "Blood",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Bloodshot",
+    "Flex": "None",
+    "Fur type": "Black",
+    "Head": "None",
+    "Left hand": "None",
+    "Mouth": "Frown",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 70,
+   "traits": {
+    "Background": "Blood",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Bloodshot",
+    "Flex": "None",
+    "Fur type": "Badged Up",
+    "Head": "Outlaw",
+    "Left hand": "None",
+    "Mouth": "Labubu",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 32,
+   "traits": {
+    "Background": "Patriot",
+    "Cloths": "None",
+    "Drip": "Diamonds",
+    "Eyes": "Beady",
+    "Flex": "BibFoot",
+    "Fur type": "Bambino",
+    "Head": "Green Beanie",
+    "Left hand": "Pengu",
+    "Mouth": "Frown",
+    "Right hand": "Slingshot"
+   }
+  },
+  {
+   "id": 36,
+   "traits": {
+    "Background": "Lavender",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "High AF RN",
+    "Flex": "None",
+    "Fur type": "Yeti",
+    "Head": "None",
+    "Left hand": "None",
+    "Mouth": "Labubu",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 75,
+   "traits": {
+    "Background": "Grey",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Beady",
+    "Flex": "None",
+    "Fur type": "Skunk Ape",
+    "Head": "Pink Beanie",
+    "Left hand": "None",
+    "Mouth": "Frown",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 89,
+   "traits": {
+    "Background": "Lavender",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "_Merica",
+    "Flex": "None",
+    "Fur type": "Snow Leopard",
+    "Head": "None",
+    "Left hand": "None",
+    "Mouth": "Frown",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 22,
+   "traits": {
+    "Background": "Teal",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "High AF RN",
+    "Flex": "None",
+    "Fur type": "Cold",
+    "Head": "Blue Bow",
+    "Left hand": "None",
+    "Mouth": "Smile",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 16,
+   "traits": {
+    "Background": "Blood",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Bloodshot",
+    "Flex": "None",
+    "Fur type": "Expelled",
+    "Head": "Orange Beanie",
+    "Left hand": "None",
+    "Mouth": "Frown",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 59,
+   "traits": {
+    "Background": "Teal",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Fancy",
+    "Flex": "None",
+    "Fur type": "Suspended",
+    "Head": "Pink Beanie",
+    "Left hand": "None",
+    "Mouth": "Blue Pacifier",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 65,
+   "traits": {
+    "Background": "Abstract",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Bloodshot",
+    "Flex": "Bigness",
+    "Fur type": "Lava",
+    "Head": "Tradesman",
+    "Left hand": "Dark Pengu",
+    "Mouth": "Blue Pacifier",
+    "Right hand": "Super Soaker"
+   }
+  },
+  {
+   "id": 85,
+   "traits": {
+    "Background": "Grey",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "XP Maxi",
+    "Flex": "None",
+    "Fur type": "Frozen",
+    "Head": "Abstract Snapback",
+    "Left hand": "None",
+    "Mouth": "Smile",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 80,
+   "traits": {
+    "Background": "Gold",
+    "Cloths": "Overalls",
+    "Drip": "None",
+    "Eyes": "Pitted",
+    "Flex": "None",
+    "Fur type": "Pink",
+    "Head": "White Mage",
+    "Left hand": "Pengu",
+    "Mouth": "Toof",
+    "Right hand": "Super Soaker"
+   }
+  },
+  {
+   "id": 46,
+   "traits": {
+    "Background": "Lavender",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Night Vision",
+    "Flex": "None",
+    "Fur type": "Yowie",
+    "Head": "Outlaw",
+    "Left hand": "None",
+    "Mouth": "Frown",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 52,
+   "traits": {
+    "Background": "Blood",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Bloodshot",
+    "Flex": "None",
+    "Fur type": "Chosen",
+    "Head": "None",
+    "Left hand": "None",
+    "Mouth": "Labubu",
+    "Right hand": "None"
+   }
+  },
+  {
+   "id": 56,
+   "traits": {
+    "Background": "Gold",
+    "Cloths": "None",
+    "Drip": "None",
+    "Eyes": "Fancy",
+    "Flex": "None",
+    "Fur type": "Black",
+    "Head": "White Bucket",
+    "Left hand": "None",
+    "Mouth": "Blue Pacifier",
+    "Right hand": "None"
+   }
+  }
+ ]
+}

@@ -1,0 +1,288 @@
+import * as THREE from 'three';
+import type { Collider } from '@dimforge/rapier3d-compat';
+import { IslandDef, PropKind, Biome } from './islandgen';
+import * as G from './propgeo';
+import { underwaterMaterial } from './env';
+import { Physics } from '../core/physics';
+import { RES, Resource } from '../game/content';
+
+export const propUniforms = { uTime: { value: 0 } };
+
+function swayMaterial(opts: THREE.MeshStandardMaterialParameters, swayAmp: number, mode: 'wind' | 'water' | 'bob' = 'wind', emissiveFromColor = 0) {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, ...opts });
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uTime = propUniforms.uTime;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float sway; uniform float uTime;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+{
+  vec3 ip = vec3(0.0);
+  #ifdef USE_INSTANCING
+  ip = instanceMatrix[3].xyz;
+  #endif
+  float ph = ip.x * 0.137 + ip.z * 0.171;
+  float s = sway * sway;
+  ${mode === 'wind' ? `
+  float gust = 0.6 + 0.4 * sin(uTime * 0.35 + ip.x * 0.01);
+  transformed.x += (sin(uTime * 1.8 + ph) * 0.6 + sin(uTime * 3.7 + ph * 2.0) * 0.25) * ${swayAmp.toFixed(3)} * s * gust;
+  transformed.z += (cos(uTime * 1.4 + ph * 1.3) * 0.5) * ${swayAmp.toFixed(3)} * s * gust;` : mode === 'water' ? `
+  transformed.x += sin(uTime * 0.7 + ph + position.y * 0.25) * ${swayAmp.toFixed(3)} * s;
+  transformed.z += cos(uTime * 0.55 + ph * 1.7 + position.y * 0.2) * ${swayAmp.toFixed(3)} * 0.7 * s;` : `
+  transformed.y += sin(uTime * 0.45 + ph) * 0.45; transformed.x += sin(uTime * 0.3 + ph) * 0.15;`}
+}`);
+    if (emissiveFromColor > 0) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * ' + emissiveFromColor.toFixed(2) + ';');
+  };
+  m.customProgramCacheKey = () => 'sway-' + mode + swayAmp + '-' + emissiveFromColor;
+  return m;
+}
+
+const CRYSTAL_COL: Record<string, string> = { Blue: '#4fb6ff', Purple: '#b15cff', Gold: '#ffc83a', Red: '#ff4a5a', Green: '#4dff8a' };
+const GRASS_TINT: Record<Biome, string> = { Mountain: '#4f8a32', Frozen: '#c8d8e0', Desert: '#b8a45a', Slime: '#6abf22', Lava: '#5a5048', Diamond: '#86d0a4' };
+const ROCK_TINT: Record<Biome, string> = { Mountain: '#9a958e', Frozen: '#8a96a6', Desert: '#c8875a', Slime: '#7a8068', Lava: '#4a403a', Diamond: '#e4e0ee' };
+const BUSH_TINT: Record<Biome, string> = { Mountain: '#3f7a30', Frozen: '#5a7a6a', Desert: '#7a8a3a', Slime: '#5ab020', Lava: '#4a3a30', Diamond: '#d49ad0' };
+const CORALS = ['#ff7a5a', '#ff5aa8', '#ffb43a', '#b45aff', '#5ad0ff', '#ff3a5a', '#f0f060'];
+const FLOWERS = ['#ff6fa8', '#ffd23a', '#ffffff', '#b78cff', '#ff8a3a'];
+
+interface KindDef { geo: () => THREE.BufferGeometry; lowGeo?: () => THREE.BufferGeometry; mat: () => THREE.Material; far: number; shadow?: boolean; under?: boolean; harvest?: { give: Partial<Record<Resource, number>>; time: number; verb: string; label: string }; collide?: { type: 'cyl' | 'ball'; r: number; h?: number }; tint?: (d: IslandDef, r: () => number) => string | null; scaleY?: 'kelp' }
+
+const matCache = new Map<string, THREE.Material>();
+const cm = (k: string, f: () => THREE.Material) => { let m = matCache.get(k); if (!m) { m = f(); matCache.set(k, m); } return m; };
+const geoCache = new Map<string, THREE.BufferGeometry>();
+const cg = (k: string, f: () => THREE.BufferGeometry) => { let g = geoCache.get(k); if (!g) { g = f(); geoCache.set(k, g); } return g; };
+
+const foliage = () => cm('foliage', () => swayMaterial({ roughness: 0.85 }, 0.18));
+const solid = () => cm('solid', () => swayMaterial({ roughness: 0.9 }, 0.0));
+const crystalM = () => cm('crystal', () => swayMaterial({ roughness: 0.12, metalness: 0.2, envMapIntensity: 2.2, transparent: false }, 0, 'wind', 0.55));
+const slimeM = () => cm('slime', () => swayMaterial({ roughness: 0.18, envMapIntensity: 1.6 }, 0.08, 'wind', 0.12));
+const obsidianM = () => cm('obsid', () => swayMaterial({ roughness: 0.06, metalness: 0.4, envMapIntensity: 2.5 }, 0));
+const grassM = () => cm('grass', () => swayMaterial({ roughness: 0.95, side: THREE.DoubleSide }, 0.22));
+const reefM = () => cm('reef', () => underwaterMaterial(swayMaterial({ roughness: 0.8, side: THREE.DoubleSide }, 0.35, 'water')));
+const kelpM = () => cm('kelp', () => underwaterMaterial(swayMaterial({ roughness: 0.7, side: THREE.DoubleSide }, 0.9, 'water')));
+const coralM = () => cm('coral', () => underwaterMaterial(swayMaterial({ roughness: 0.7 }, 0.0, 'water', 0.06)));
+const floatM = () => cm('float', () => swayMaterial({ roughness: 0.9 }, 0, 'bob'));
+
+const WOOD = (n: number, extra: Partial<Record<Resource, number>> = {}) => ({ give: { wood: n, ...extra }, time: 1.4, verb: 'Chop', label: 'tree' });
+export const KINDS: Record<PropKind, KindDef> = {
+  pine: { geo: () => cg('pine', () => G.pineGeo(false)), lowGeo: () => cg('pineL', () => G.pineGeo(false, 1)), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(3), label: 'pine tree' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
+  snowpine: { geo: () => cg('spine', () => G.pineGeo(true)), lowGeo: () => cg('spineL', () => G.pineGeo(true, 1)), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(3), label: 'snowy pine' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
+  oak: { geo: () => cg('oak', () => G.oakGeo(0)), lowGeo: () => cg('oakL', () => G.oakGeo(1)), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(4), label: 'oak tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
+  palm: { geo: () => cg('palm', () => G.palmGeo(0)), lowGeo: () => cg('palmL', () => G.palmGeo(1)), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(2, { fiber: 2 }), label: 'palm tree' }, collide: { type: 'cyl', r: 0.3, h: 3 } },
+  cactus: { geo: () => cg('cactus', () => G.cactusGeo(0)), lowGeo: () => cg('cactusL', () => G.cactusGeo(1)), mat: solid, far: 1800, shadow: true, harvest: { give: { fiber: 3 }, time: 1.0, verb: 'Harvest', label: 'cactus' }, collide: { type: 'cyl', r: 0.45, h: 2 } },
+  slimetree: { geo: () => cg('stree', () => G.oakGeo(0, 'slime')), lowGeo: () => cg('streeL', () => G.oakGeo(1, 'slime')), mat: slimeM, far: 2600, shadow: true, harvest: { ...WOOD(2, { slime: 2 }), label: 'slime tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
+  deadtree: { geo: () => cg('dead', () => G.deadTreeGeo(0)), lowGeo: () => cg('deadL', () => G.deadTreeGeo(1)), mat: solid, far: 2000, shadow: true, harvest: { ...WOOD(3), label: 'charred tree' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
+  crystaltree: { geo: () => cg('ctree', () => G.oakGeo(0, 'pastel')), lowGeo: () => cg('ctreeL', () => G.oakGeo(1, 'pastel')), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(2, { crystal: 1 }), label: 'prism tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
+  rock: { geo: () => cg('rock', () => G.rockGeo(1)), lowGeo: () => cg('rockL', () => G.rockGeo(1, 1)), mat: solid, far: 900, shadow: true, harvest: { give: { stone: 2 }, time: 1.3, verb: 'Mine', label: 'rock' }, collide: { type: 'ball', r: 0.7 }, tint: d => ROCK_TINT[d.biome] },
+  boulder: { geo: () => cg('boulder', () => G.rockGeo(7, 0, 0.75)), lowGeo: () => cg('boulderL', () => G.rockGeo(7, 1, 0.75)), mat: solid, far: 2200, shadow: true, harvest: { give: { stone: 5 }, time: 2.4, verb: 'Mine', label: 'boulder' }, collide: { type: 'ball', r: 1.8 }, tint: d => ROCK_TINT[d.biome] },
+  obsidian: { geo: () => cg('obs', () => G.obsidianGeo()), mat: obsidianM, far: 900, shadow: true, harvest: { give: { obsidian: 2 }, time: 1.6, verb: 'Mine', label: 'obsidian' }, collide: { type: 'ball', r: 0.7 } },
+  icespike: { geo: () => cg('ice', () => G.iceSpikeGeo()), mat: crystalM, far: 1200, shadow: true, harvest: { give: { ice: 2 }, time: 1.2, verb: 'Mine', label: 'ice spike' }, collide: { type: 'ball', r: 0.8 } },
+  crystal: { geo: () => cg('crys', () => G.crystalGeo()), mat: crystalM, far: 1400, shadow: true, harvest: { give: { crystal: 2 }, time: 1.6, verb: 'Mine', label: 'crystal' }, collide: { type: 'ball', r: 0.5 }, tint: d => CRYSTAL_COL[d.crystal] || '#9ad' },
+  slimepod: { geo: () => cg('pod', () => G.slimePodGeo()), mat: slimeM, far: 220, harvest: { give: { slime: 2 }, time: 0.8, verb: 'Scoop', label: 'slime pod' } },
+  mushroom: { geo: () => cg('mush', () => G.mushroomGeo()), mat: () => cm('mush', () => swayMaterial({ roughness: 0.6 }, 0.0, 'wind', 0.25)), far: 120, harvest: { give: { slime: 1, fiber: 1 }, time: 0.6, verb: 'Pick', label: 'glow mushroom' } },
+  bush: { geo: () => cg('bush', () => G.bushGeo()), mat: foliage, far: 170, harvest: { give: { fiber: 2 }, time: 0.8, verb: 'Gather', label: 'bush' }, tint: d => BUSH_TINT[d.biome] },
+  grass: { geo: () => cg('grass', () => G.grassGeo()), mat: grassM, far: 70, tint: d => GRASS_TINT[d.biome] },
+  flower: { geo: () => cg('flower', () => G.flowerGeo()), mat: foliage, far: 60, tint: (_, r) => FLOWERS[Math.floor(r() * FLOWERS.length)] },
+  shell: { geo: () => cg('shell', () => G.shellGeo()), mat: solid, far: 60, harvest: { give: { shells: 1 }, time: 0.4, verb: 'Pick up', label: 'shell' } },
+  kelp: { geo: () => cg('kelp', () => G.kelpGeo()), mat: kelpM, far: 170, under: true, scaleY: 'kelp', harvest: { give: { fiber: 2 }, time: 0.9, verb: 'Cut', label: 'kelp' } },
+  seagrass: { geo: () => cg('sgrass', () => G.seagrassGeo()), mat: reefM, far: 70, under: true },
+  coral: { geo: () => cg('coral', () => G.coralGeo(3)), lowGeo: () => cg('coralL', () => G.coralGeo(1)), mat: coralM, far: 110, under: true, tint: (_, r) => CORALS[Math.floor(r() * CORALS.length)] },
+  coralfan: { geo: () => cg('fan', () => G.coralFanGeo()), mat: reefM, far: 110, under: true, tint: (_, r) => CORALS[Math.floor(r() * CORALS.length)] },
+  brain: { geo: () => cg('brain', () => G.brainCoralGeo()), mat: coralM, far: 120, under: true, tint: (_, r) => ['#d8b46a', '#9ac85a', '#e89a7a', '#c8a0e0'][Math.floor(r() * 4)] },
+  floatrock: { geo: () => cg('frock', () => G.floatRockGeo()), mat: floatM, far: 3000, shadow: true },
+};
+
+export interface HarvestNode { island: number; kind: PropKind; meshes: THREE.InstancedMesh[]; index: number; pos: THREE.Vector3; scale: number; respawnAt: number; matrix: THREE.Matrix4; collider: Collider | null }
+
+interface KindRT { kind: PropKind; high: THREE.InstancedMesh; low?: THREE.InstancedMesh; far: number; near: number; cx: number; cz: number; r: number }
+export interface IslandProps { def: IslandDef; group: THREE.Group; kinds: KindRT[]; nodes: HarvestNode[] }
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
+const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
+/** spatial chunk size: instances are split into tiles so frustum + distance culling work per tile */
+const TILE = 44;
+/** distance (from tile edge) under which the detailed mesh is used instead of the low one */
+const NEAR_HIGH = 110;
+
+export class Props {
+  islands: IslandProps[] = [];
+  group = new THREE.Group();
+  constructor(private physics: Physics, private mobile: boolean) { this.group.name = 'props'; }
+
+  build(def: IslandDef, data: Partial<Record<PropKind, Float32Array>>) {
+    const g = new THREE.Group(); g.name = 'props-' + def.idx;
+    const ip: IslandProps = { def, group: g, kinds: [], nodes: [] };
+    let seed = def.seed * 7 + 1;
+    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    for (const k in data) {
+      const kind = k as PropKind, arr = data[kind]!, K = KINDS[kind];
+      const total = arr.length / 5;
+      if (!total) continue;
+      const stride = this.mobile && (kind === 'grass' || kind === 'seagrass' || kind === 'flower' || kind === 'coral') ? 2 : 1;
+      // bucket instance offsets into tiles
+      const tiles = new Map<string, number[]>();
+      for (let i = 0; i < total; i += stride) {
+        const o = i * 5, key = Math.floor(arr[o] / TILE) + ',' + Math.floor(arr[o + 2] / TILE);
+        let t = tiles.get(key); if (!t) tiles.set(key, t = []); t.push(o);
+      }
+      const geo = K.geo(), lowGeo = K.lowGeo ? K.lowGeo() : null, mat = K.mat();
+      for (const [key, offs] of tiles) {
+        const count = offs.length;
+        const high = new THREE.InstancedMesh(geo, mat, count);
+        const low = lowGeo ? new THREE.InstancedMesh(lowGeo, mat, count) : undefined;
+        high.name = kind; if (low) low.name = kind + '-low';
+        const tint = K.tint;
+        for (let i = 0; i < count; i++) {
+          const o = offs[i];
+          const x = arr[o], y = arr[o + 1], z = arr[o + 2], ry = arr[o + 3], sc = arr[o + 4];
+          _q.setFromAxisAngle(_p.set(0, 1, 0), ry);
+          if (K.scaleY === 'kelp') { const h = Math.max(1.5, -y - 0.8 - rnd() * 2); _s.set(sc, h / 10, sc); }
+          else _s.set(sc, sc, sc);
+          _m.compose(_p.set(x, kind === 'shell' ? y + 0.02 : y - (kind === 'rock' || kind === 'boulder' ? 0.25 * sc : 0.05), z), _q, _s);
+          high.setMatrixAt(i, _m); low?.setMatrixAt(i, _m);
+          if (tint) {
+            const t = tint(def, rnd);
+            if (t) { _c.set(t); if (kind === 'grass' || kind === 'bush' || kind === 'rock' || kind === 'boulder') _c.offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.08); high.setColorAt(i, _c); low?.setColorAt(i, _c); }
+          }
+          if (K.harvest) {
+            const node: HarvestNode = { island: def.idx, kind, meshes: low ? [high, low] : [high], index: i, pos: new THREE.Vector3(x, y, z), scale: sc, respawnAt: 0, matrix: _m.clone(), collider: null };
+            if (K.collide) node.collider = this.makeCollider(K, x, y, z, sc);
+            ip.nodes.push(node);
+          } else if (K.collide) this.makeCollider(K, x, y, z, sc);
+        }
+        high.instanceMatrix.needsUpdate = true; if (low) low.instanceMatrix.needsUpdate = true;
+        high.computeBoundingSphere(); if (low) low.boundingSphere = high.boundingSphere!.clone();
+        high.castShadow = !!K.shadow; high.receiveShadow = !K.under;
+        if (low) { low.castShadow = false; low.receiveShadow = false; }
+        if (K.under) { high.renderOrder = 2; if (low) low.renderOrder = 2; }
+        high.visible = false; if (low) low.visible = false;
+        g.add(high); if (low) g.add(low);
+        const [tx, tz] = key.split(',').map(Number);
+        ip.kinds.push({ kind, high, low, far: this.mobile ? K.far * 0.7 : K.far, near: NEAR_HIGH, cx: (tx + 0.5) * TILE, cz: (tz + 0.5) * TILE, r: TILE * 0.71 });
+      }
+    }
+    this.group.add(g);
+    this.islands[def.idx] = ip;
+    return ip;
+  }
+
+  private makeCollider(K: KindDef, x: number, y: number, z: number, s: number) {
+    const c = K.collide!;
+    if (c.type === 'cyl') return this.physics.fixedCylinder(x, y + (c.h! * s) / 2, z, (c.h! * s) / 2, c.r * s);
+    return this.physics.fixedBall(x, y + c.r * s * 0.3, z, c.r * s);
+  }
+
+  /** distance-based visibility + LOD swap */
+  update(cam: THREE.Vector3, now: number, underwater: boolean) {
+    for (const ip of this.islands) {
+      if (!ip) continue;
+      const di = Math.max(0, Math.hypot(cam.x - ip.def.cx, cam.z - ip.def.cz) - ip.def.bound);
+      if (di > 3200) { if (ip.group.visible) ip.group.visible = false; }
+      else {
+        ip.group.visible = true;
+        for (const k of ip.kinds) {
+          const d = Math.max(0, Math.hypot(cam.x - k.cx, cam.z - k.cz) - k.r);
+          const vis = d < k.far;
+          if (k.low) { const near = d < k.near; k.high.visible = vis && near; k.low.visible = vis && !near; }
+          else k.high.visible = vis;
+        }
+      }
+      // respawns
+      for (const n of ip.nodes) if (n.respawnAt && now > n.respawnAt) this.respawn(n);
+    }
+  }
+
+  harvest(n: HarvestNode, now: number) {
+    for (const m of n.meshes) { m.setMatrixAt(n.index, ZERO); m.instanceMatrix.needsUpdate = true; }
+    this.physics.remove(n.collider); n.collider = null;
+    n.respawnAt = now + 150 + Math.random() * 120;
+  }
+  respawn(n: HarvestNode) {
+    for (const m of n.meshes) { m.setMatrixAt(n.index, n.matrix); m.instanceMatrix.needsUpdate = true; }
+    const K = KINDS[n.kind];
+    if (K.collide) n.collider = this.makeCollider(K, n.pos.x, n.pos.y, n.pos.z, n.scale);
+    n.respawnAt = 0;
+  }
+  /** nearest harvestable node within range on any island */
+  nearest(p: THREE.Vector3, range = 2.6): HarvestNode | null {
+    let best: HarvestNode | null = null, bd = range;
+    for (const ip of this.islands) {
+      if (!ip) continue;
+      if (Math.hypot(p.x - ip.def.cx, p.z - ip.def.cz) > ip.def.bound + 10) continue;
+      for (const n of ip.nodes) {
+        if (n.respawnAt) continue;
+        const r = KINDS[n.kind].collide ? KINDS[n.kind].collide!.r * n.scale : 0.4;
+        const dx = n.pos.x - p.x, dz = n.pos.z - p.z, dy = n.pos.y - p.y;
+        if (Math.abs(dy) > 3.5) continue;
+        const dist = Math.hypot(dx, dz) - r;
+        if (dist < bd) { bd = dist; best = n; }
+      }
+    }
+    return best;
+  }
+}
+
+// ---------------------------------------------------------------- waterfalls / slime falls / lava falls
+export function makeFall(def: IslandDef, site: { x: number; z: number; top: number; dirX: number; dirZ: number }, heightAt: (x: number, z: number) => number) {
+  const kind = def.extra === 'Lava Fall' ? 'lava' : def.extra === 'Slime Fall' ? 'slime' : 'water';
+  const W = 3 + def.R * 0.03;
+  const pts: THREE.Vector3[] = [];
+  let x = site.x, z = site.z, y = site.top + 0.25, vy = 0;
+  let falling = false;
+  for (let i = 0; i < 120 && y > -1.5; i++) {
+    pts.push(new THREE.Vector3(x, y, z));
+    if (!falling) {
+      x += site.dirX * 0.6; z += site.dirZ * 0.6;
+      const h = heightAt(x, z);
+      if (h < y - 1.2) falling = true; else y = Math.max(h + 0.25, y - 0.15);
+    } else {
+      vy += 0.25; y -= vy; x += site.dirX * 0.18; z += site.dirZ * 0.18;
+    }
+  }
+  pts.push(new THREE.Vector3(x, -1.5, z));
+  const px = -site.dirZ, pz = site.dirX;
+  const pos: number[] = [], uv: number[] = [], idx: number[] = [];
+  let acc = 0;
+  for (let i = 0; i < pts.length; i++) {
+    if (i) acc += pts[i].distanceTo(pts[i - 1]);
+    const p = pts[i];
+    const w = W * (1 + (1 - p.y / site.top) * 0.25);
+    pos.push(p.x - px * w / 2, p.y, p.z - pz * w / 2, p.x + px * w / 2, p.y, p.z + pz * w / 2);
+    uv.push(0, acc, 1, acc);
+    if (i) { const q = (i - 1) * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const col = kind === 'lava' ? new THREE.Color(1.0, 0.35, 0.05) : kind === 'slime' ? new THREE.Color(0.55, 1.0, 0.12) : new THREE.Color(0.8, 0.92, 1.0);
+  const m = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true,
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uCol: { value: col }, uGlow: { value: kind === 'lava' ? 3.5 : kind === 'slime' ? 0.6 : 0.0 } }]),
+    vertexShader: '#include <common>\n#include <fog_pars_vertex>\nvarying vec2 vUv; void main(){ vUv=uv; vec4 mvPosition=modelViewMatrix*vec4(position,1.0); gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}',
+    fragmentShader: `#include <common>
+#include <fog_pars_fragment>
+uniform float uTime; uniform vec3 uCol; uniform float uGlow; varying vec2 vUv;
+float h(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+float n(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+void main(){
+  vec2 q = vec2(vUv.x * 9.0, vUv.y * 0.9 - uTime * 2.4);
+  float streak = n(q) * 0.6 + n(q * 2.3 + 7.0) * 0.4;
+  float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x);
+  float a = edge * (0.45 + 0.55 * smoothstep(0.35, 0.75, streak));
+  vec3 c = uCol * (0.75 + 0.5 * streak) * (1.0 + uGlow * (0.6 + 0.4 * streak));
+  gl_FragColor = vec4(c, a * 0.92);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}`,
+  });
+  m.uniforms.uTime = propUniforms.uTime;
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'fall-' + def.idx;
+  mesh.renderOrder = 3;
+  // splash / mist at the bottom
+  const last = pts[pts.length - 1];
+  const mist = new THREE.Mesh(new THREE.CircleGeometry(W * 1.3, 24), new THREE.MeshBasicMaterial({ color: kind === 'lava' ? 0xffaa66 : 0xffffff, transparent: true, opacity: 0.55, depthWrite: false }));
+  mist.rotation.x = -Math.PI / 2; mist.position.set(last.x, 0.15, last.z); mist.renderOrder = 3;
+  const grp = new THREE.Group(); grp.add(mesh, mist);
+  return grp;
+}

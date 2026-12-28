@@ -1,0 +1,20 @@
+// Quick visual probe: node scripts/shot.mjs <name> "<js to run before shot>" [waitMs] [w] [h]
+import { chromium } from 'playwright';
+const [name = 'probe', js = '', wait = '2500', W = '1280', H = '720', q = 'high'] = process.argv.slice(2);
+const url = process.env.URL || 'http://127.0.0.1:5181/';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--enable-webgl', '--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: +W, height: +H } });
+const errors = [];
+page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.type() + ': ' + m.text()); });
+page.on('pageerror', e => errors.push('pageerror: ' + e.message));
+const t0 = Date.now();
+await page.addInitScript(() => { window.__noPointerLock = true; });
+await page.goto(url + '?autostart&q=' + q, { waitUntil: 'load' });
+await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 240000 });
+const loadMs = Date.now() - t0;
+if (js) await page.evaluate(js);
+await page.waitForTimeout(+wait);
+await page.screenshot({ path: 'preview/' + name + '.png' });
+const info = await page.evaluate(() => ({ fps: window.__fps(), ...window.__game.debug.info(), state: window.__game.debug.state() }));
+console.log(JSON.stringify({ loadMs, info, errors: errors.slice(0, 15) }));
+await browser.close();
