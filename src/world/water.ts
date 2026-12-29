@@ -52,11 +52,14 @@ export const waterUniforms = {
   uWorldHalf: { value: 3400 },
   uSunDir: { value: new THREE.Vector3(0.5, 0.5, 0.3).normalize() },
   uSunColor: { value: new THREE.Color(1, 0.95, 0.85) },
-  uDeep: { value: new THREE.Color('#06364a') },
-  uShallow: { value: new THREE.Color('#1fa3a8') },
-  uScatter: { value: new THREE.Color('#2fd0b8') },
+  uDeep: { value: new THREE.Color('#06356e') },
+  uShallow: { value: new THREE.Color('#22b8bc') },
+  uScatter: { value: new THREE.Color('#38e6d2') },
   uUnderColor: { value: new THREE.Color('#0b4f5f') },
   uDetail: { value: 1.0 },
+  uRefl: { value: null as THREE.Texture | null },
+  uReflMat: { value: new THREE.Matrix4() },
+  uHasRefl: { value: 0 },
 };
 
 const VERT = /* glsl */ `
@@ -95,6 +98,7 @@ const FRAG = /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
 uniform float uTime; uniform samplerCube uSky; uniform sampler2D uNormalMap; uniform sampler2D uNoise; uniform sampler2D uHeightTex;
+uniform sampler2D uRefl; uniform mat4 uReflMat; uniform float uHasRefl;
 uniform float uWorldHalf; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uScatter; uniform vec3 uUnderColor; uniform float uDetail;
 varying vec3 vW; varying vec3 vN; varying float vCrest; varying float vDist;
 vec3 skyLookup(vec3 r) { r.y = max(r.y, 0.02); return textureCube(uSky, r).rgb; }
@@ -107,8 +111,8 @@ void main() {
   vec3 n1 = texture2D(uNormalMap, uv * 0.045 + vec2(uTime * 0.012, uTime * 0.007)).xyz * 2.0 - 1.0;
   vec3 n2 = texture2D(uNormalMap, uv * 0.11 + vec2(-uTime * 0.016, uTime * 0.019)).xyz * 2.0 - 1.0;
   vec3 n3 = texture2D(uNormalMap, uv * 0.012 + vec2(uTime * 0.003, -uTime * 0.002)).xyz * 2.0 - 1.0;
-  vec2 dn = (n1.xy * 0.55 + n2.xy * 0.35) * fade * uDetail + n3.xy * 0.35;
-  vec3 N = normalize(vN + vec3(dn.x, 0.0, dn.y) * 0.55);
+  vec2 dn = (n1.xy * 0.5 + n2.xy * 0.3) * fade * uDetail + n3.xy * 0.3;
+  vec3 N = normalize(vN + vec3(dn.x, 0.0, dn.y) * (0.32 + 0.12 * fade));
   // depth from baked terrain height
   vec2 huv = (vW.xz + uWorldHalf) / (2.0 * uWorldHalf);
   float ground = texture2D(uHeightTex, huv).r;
@@ -133,44 +137,65 @@ void main() {
   float F = 0.02 + 0.98 * pow(1.0 - NdV, 5.0);
   vec3 R = reflect(-V, N);
   vec3 refl = skyLookup(R);
+  if (uHasRefl > 0.5) {
+    vec4 rp = uReflMat * vec4(vW.x, 0.0, vW.z, 1.0);
+    vec2 ruv = rp.xy / rp.w + N.xz * 0.045 * (0.4 + 0.6 * fade);
+    vec3 rc = texture2D(uRefl, clamp(ruv, 0.001, 0.999)).rgb;
+    float inside = step(0.0, rp.w);
+    refl = mix(refl, rc, inside);
+  }
   // path length through water to the sea floor
   float path = depth / max(V.y, 0.06);
-  float absorb = 1.0 - exp(-path * 0.16);
-  vec3 body = mix(uShallow, uDeep, smoothstep(0.0, 1.0, 1.0 - exp(-depth * 0.09)));
+  float absorb = 1.0 - exp(-path * 0.2);
+  float dk = 1.0 - exp(-depth * 0.075);
+  vec3 body = mix(uShallow * 1.15, uDeep, smoothstep(0.0, 1.0, dk));
+  body = mix(body, uDeep * 0.7, smoothstep(0.6, 1.0, dk));
+  // cyan glow where light bounces off the shallow sea floor
+  body += uScatter * exp(-depth * 0.45) * smoothstep(0.0, 0.6, depth) * 0.85;
   // sub-surface scattering through wave crests facing away from the sun
-  float sss = pow(max(dot(V, -uSunDir + vec3(0.0, 0.35, 0.0)), 0.0), 3.0) * max(vCrest + 0.35, 0.0) * 0.6;
+  float sss = pow(max(dot(V, -uSunDir + vec3(0.0, 0.35, 0.0)), 0.0), 3.0) * max(vCrest + 0.35, 0.0) * 0.7;
   body += uScatter * sss * (0.6 + 0.4 * fade);
-  body *= 0.55 + 0.45 * max(uSunDir.y, 0.0);
-  vec3 col = mix(body, refl, F);
-  // sun glint
+  body *= 0.6 + 0.4 * max(uSunDir.y, 0.0);
+  refl *= vec3(0.86, 0.97, 1.04);
+  vec3 col = mix(body, refl, F * 0.92);
+  // sun glint (sharp sparkles near, broad sheen far)
   vec3 H = normalize(uSunDir + V);
-  float spec = pow(max(dot(N, H), 0.0), 900.0) * 18.0 + pow(max(dot(N, H), 0.0), 120.0) * 0.6;
+  float spec = pow(max(dot(N, H), 0.0), 1200.0) * 9.0 * fade + pow(max(dot(N, H), 0.0), 160.0) * 0.5;
   col += uSunColor * spec;
-  // foam: shoreline bands + crests
-  float fnA = texture2D(uNoise, uv * 0.09 + vec2(uTime * 0.01, 0.0)).b;
-  float fnB = texture2D(uNoise, uv * 0.37 - vec2(0.0, uTime * 0.02)).a;
-  float foamTex = smoothstep(0.42, 0.62, fnA * 0.6 + fnB * 0.6);
-  float shore = smoothstep(0.45, 0.0, depth);
-  float bands = smoothstep(0.75, 1.0, sin(depth * 6.0 - uTime * 1.6 + fnA * 6.0)) * smoothstep(1.6, 0.2, depth) * 0.7;
+  // foam: soft shoreline band rolling in + bright edge line + wave crests
+  float fnA = texture2D(uNoise, uv * 0.06 + vec2(uTime * 0.008, 0.0)).b;
+  float fnB = texture2D(uNoise, uv * 0.27 - vec2(0.0, uTime * 0.018)).a;
+  float fnD = texture2D(uNoise, uv * 0.9 + vec2(uTime * 0.02, -uTime * 0.012)).r;
+  float foamTex = smoothstep(0.35, 0.7, fnA * 0.45 + fnB * 0.45 + fnD * 0.3);
+  float edge = smoothstep(0.55, 0.0, depth) * (0.55 + 0.45 * foamTex);
+  float roll = depth * 1.35 - uTime * 0.55 + fnA * 2.5;
+  float wavesIn = smoothstep(0.55, 1.0, sin(roll * 3.14159)) * smoothstep(3.2, 0.3, depth);
+  float lace = smoothstep(0.42, 0.75, foamTex + fnD * 0.25) * smoothstep(2.4, 0.4, depth) * 0.55;
+  float band = wavesIn * (0.35 + 0.65 * foamTex) + lace * (0.6 + 0.4 * sin(roll * 3.14159 + 1.2));
   float fnC = texture2D(uNoise, uv * 0.8 + vec2(uTime * 0.03, uTime * 0.01)).g;
-  float crest = smoothstep(0.78, 1.05, vCrest + fnB * 0.2) * smoothstep(0.45, 0.75, fnC) * 0.6 * (1.0 - smoothstep(30.0, 260.0, vDist));
-  float foam = clamp(shore * (0.55 + 0.45 * foamTex) + bands * foamTex * 0.8 + crest, 0.0, 1.0);
-  vec3 foamCol = vec3(0.92, 0.96, 0.98) * (0.55 + 0.45 * max(uSunDir.y, 0.0));
-  col = mix(col, foamCol, foam);
-  float alpha = clamp(max(absorb, F * 0.9) + foam, 0.0, 1.0);
-  // soft fade-in right at the waterline so the edge is not hard
-  alpha *= smoothstep(0.0, 0.12, depth + 0.02);
-  gl_FragColor = vec4(col, alpha);
+  float crest = smoothstep(0.8, 1.05, vCrest + fnB * 0.2) * smoothstep(0.5, 0.78, fnC) * 0.45 * (1.0 - smoothstep(30.0, 260.0, vDist));
+  float foam = clamp(edge + band * 0.95 + crest, 0.0, 1.0);
+  vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.65 + 0.45 * max(uSunDir.y, 0.0));
+  col = mix(col, foamCol, foam * 0.9);
+  // transparent at the waterline, opaque deep water
+  // shallow turquoise: even thin water tints the sand below it
+  float shallowTint = 0.66 * smoothstep(0.0, 0.4, depth);
+  float alpha = clamp(max(max(absorb * 0.92 + 0.08, shallowTint), F * 0.85) + foam * 0.8, 0.0, 1.0);
+  alpha = mix(alpha, max(alpha, 0.97), smoothstep(6.0, 18.0, depth));
+  alpha *= smoothstep(0.0, 0.18, depth + 0.03);
+  if (any(isnan(col)) || any(isinf(col))) col = uDeep;
+  gl_FragColor = vec4(min(col, vec3(48.0)), clamp(alpha, 0.0, 1.0));
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
 
-export function createOcean(): THREE.Mesh {
-  const rings = 170, segs = 256;
+export function createOcean(tierN = 1): THREE.Mesh {
+  const rings = [190, 300, 360][tierN], segs = [256, 512, 768][tierN];
+  const r0 = [0.45, 0.22, 0.16][tierN], gr = [1.046, 1.029, 1.0245][tierN];
   const pos: number[] = [];
   const radii: number[] = [0];
-  for (let i = 1; i <= rings; i++) radii.push(0.45 * (Math.pow(1.046, i) - 1) / 0.046);
+  for (let i = 1; i <= rings; i++) radii.push(r0 * (Math.pow(gr, i) - 1) / (gr - 1));
   pos.push(0, 0, 0);
   for (let i = 1; i <= rings; i++) for (let s = 0; s < segs; s++) {
     const a = (s / segs) * Math.PI * 2 + (i % 2) * (Math.PI / segs);

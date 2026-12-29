@@ -16,6 +16,9 @@ import { Input } from './input';
 import { HUD, affordable } from './hud';
 import { Audio } from './audio';
 import roster from '../data/roster.json';
+import { Quality, QUALITIES, QUALITY_LABEL, GFX } from '../core/quality';
+import type { Post } from '../core/post';
+import { PlanarReflection, LAYER_NO_REFLECT } from '../world/reflection';
 
 const SAVE_KEY = 'multisea-islands-save-v1';
 type Mode = 'ground' | 'swim' | 'boat' | 'dead';
@@ -65,13 +68,26 @@ export class Game {
   base = import.meta.env.BASE_URL;
   private saveT = 0;
   private bigmap = false;
-  constructor(public renderer: THREE.WebGLRenderer, public quality: 'high' | 'low', canvas: HTMLCanvasElement) {
-    this.camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.2, 14000);
+  post: Post | null = null;
+  reflection: PlanarReflection | null = null;
+  private camLook = new THREE.Vector3();
+  private camLookInit = false;
+  constructor(public renderer: THREE.WebGLRenderer, public quality: Quality, canvas: HTMLCanvasElement) {
+    this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.2, 14000);
+    this.camera.layers.enable(LAYER_NO_REFLECT);
     this.input = new Input(canvas);
     this.hud = new HUD(this.defs, this.base);
   }
 
   get mobile() { return this.quality === 'low'; }
+  onResize() { this.reflection?.setSize(this.renderer.domElement.width, this.renderer.domElement.height); }
+  /** planar sea reflection pass (High / Ultra) */
+  renderReflections() {
+    if (!this.reflection) return;
+    const ok = !this.env.underwater && this.reflection.render(this.renderer, this.scene, this.camera, [this.ocean, this.sharks.group, this.env.shafts, this.env.snow, this.weather], 0);
+    waterUniforms.uHasRefl.value = ok ? 1 : 0;
+    if (ok) waterUniforms.uReflMat.value.copy(this.reflection.matrix);
+  }
   groundAt = (x: number, z: number) => worldHeight(this.defs, x, z);
 
   async init(progress: (f: number, s: string) => void) {
@@ -81,7 +97,8 @@ export class Game {
     waterUniforms.uNormalMap.value = makeWaterNormals(256);
     this.pool = new WorkerPool(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)));
     this.env = new Environment(this.scene, this.renderer, this.mobile ? 1024 : 2048);
-    this.ocean = createOcean();
+    this.ocean = createOcean(GFX.t);
+    if (GFX.t >= 1) { this.reflection = new PlanarReflection(GFX.t >= 2 ? 0.5 : 0.33); waterUniforms.uRefl.value = this.reflection.rt.texture; }
     this.scene.add(this.ocean);
     progress(0.06, 'Raising the islands…');
     this.terrain = new Terrain(this.defs, this.pool, this.physics, this.mobile);
@@ -151,7 +168,7 @@ export class Game {
     this.cc.setMaxSlopeClimbAngle(52 * Math.PI / 180);
     this.cc.setMinSlopeSlideAngle(62 * Math.PI / 180);
     this.cc.setApplyImpulsesToDynamicBodies(false);
-    this.player = new LilFoot(roster.player.traits, this.mobile ? 0 : 1);
+    this.player = new LilFoot(roster.player.traits, GFX.t);
     this.player.root.traverse(o => { (o as THREE.Mesh).castShadow = true; });
     this.scene.add(this.player.root);
     this.facing = Math.atan2(nb.cx - home.cx, nb.cz - home.cz);
@@ -168,7 +185,7 @@ export class Game {
       const hut = this.placeStructure('home', site.x, site.y + 0.05, site.z, rot, false);
       const front = new THREE.Vector3(Math.sin(rot) * 4.5, 0, Math.cos(rot) * 4.5).add(site);
       front.y = this.groundAt(front.x, front.z);
-      const foot = new LilFoot(d.resident.traits, this.mobile ? 0 : 1);
+      const foot = new LilFoot(d.resident.traits, GFX.t);
       foot.root.position.copy(front);
       const tag = nameTag('Lil Foot #' + d.resident.id, d.resident.traits['Fur type'] + ' · ' + d.name);
       tag.position.set(0, 2.15, 0); foot.root.add(tag);
@@ -192,8 +209,9 @@ export class Game {
     snd.addEventListener('click', async (e) => { e.stopPropagation(); const on = await this.audio.toggle(); snd.textContent = on ? '🔊' : '🔇'; });
     document.getElementById('btnhelp')!.addEventListener('click', (e) => { e.stopPropagation(); const h = document.getElementById('help')!; h.hidden = !h.hidden; });
     const q = document.getElementById('btnquality')!;
-    q.textContent = this.quality === 'high' ? 'HQ' : 'LQ';
-    q.addEventListener('click', (e) => { e.stopPropagation(); localStorage.setItem('multisea-quality', this.quality === 'high' ? 'low' : 'high'); this.save(); location.reload(); });
+    q.textContent = 'GFX: ' + QUALITY_LABEL[this.quality];
+    q.title = 'Graphics quality (Low / High / Ultra) — click to switch';
+    q.addEventListener('click', (e) => { e.stopPropagation(); const nx = QUALITIES[(QUALITIES.indexOf(this.quality) + 1) % QUALITIES.length]; localStorage.setItem('multisea-quality', nx); this.save(); location.reload(); });
   }
 
   // ---------------------------------------------------------------- structures
@@ -327,6 +345,13 @@ export class Game {
     const camSurf = waterHeight(this.camera.position.x, this.camera.position.z, t);
     this.env.update(this.camera, pp, camSurf, t);
     this.audio.underwater(this.env.underwater);
+    if (this.post) {
+      this.post.setUnderwater(this.env.underwater);
+      if (this.camFollow) this.post.focus.copy(this.camFollow.s.pos);
+      else if (this.camOverride) this.post.focus.copy(this.camOverride.l);
+      else this.post.focus.copy(pp).setY(pp.y + 1);
+      this.post.update(this.camera.position);
+    }
     waterUniforms.uCamXZ.value.set(this.camera.position.x, this.camera.position.z);
     this.terrain.update(this.camera.position, t);
     this.props.update(this.camera.position, t, this.env.underwater);
@@ -615,6 +640,7 @@ export class Game {
       let dy = n.yaw - n.foot.root.rotation.y; while (dy > Math.PI) dy -= Math.PI * 2; while (dy < -Math.PI) dy += Math.PI * 2;
       n.foot.root.rotation.y += dy * Math.min(1, dt * 6);
       n.foot.update(dt);
+      n.foot.setDetail(n.foot.root.position.distanceTo(this.camera.position));
     }
   }
 
@@ -629,8 +655,11 @@ export class Game {
     const headUnder = this.mode === 'swim' && target.y < ws - 0.2;
     if (!headUnder && cam.y < ws + 0.45) cam.y = ws + 0.45;
     if (headUnder && cam.y > ws - 0.35) cam.y = ws - 0.35;
-    this.camera.position.lerp(cam, Math.min(1, dt * 14));
-    this.camera.lookAt(target);
+    // smooth, slightly lagging third-person camera
+    this.camera.position.lerp(cam, Math.min(1, dt * 7.5));
+    if (!this.camLookInit) { this.camLook.copy(target); this.camLookInit = true; }
+    this.camLook.lerp(target, Math.min(1, dt * 11));
+    this.camera.lookAt(this.camLook);
   }
 
   private updateWeather(dt: number, pp: THREE.Vector3) {

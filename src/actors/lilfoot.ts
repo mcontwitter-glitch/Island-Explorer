@@ -4,6 +4,40 @@ import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferG
 import { Noise } from '../core/noise';
 
 const N = new Noise(4404);
+/** detail multiplier for fur blobs, set per quality tier */
+let DET_MUL = 1;
+const SHELL_GLSL = `float fh(vec3 p){ return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float fn(vec3 p){ vec3 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(mix(fh(i),fh(i+vec3(1,0,0)),f.x),mix(fh(i+vec3(0,1,0)),fh(i+vec3(1,1,0)),f.x),f.y),
+             mix(mix(fh(i+vec3(0,0,1)),fh(i+vec3(1,0,1)),f.x),mix(fh(i+vec3(0,1,1)),fh(i+vec3(1,1,1)),f.x),f.y),f.z); }`;
+/** shell-textured fur: stacked offset copies of the body surface with alpha-tested strands */
+function shellMaterial(color: string, spots: string | undefined, len: number) {
+  const c = new THREE.Color(color);
+  const m = new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, envMapIntensity: 0.5 });
+  const spotCol = spots ? new THREE.Color(spots) : null;
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uSpot = { value: spotCol || new THREE.Color(0, 0, 0) };
+    sh.uniforms.uHasSpot = { value: spotCol ? 1 : 0 };
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aShell; attribute float fur; varying float vShell; varying vec3 vOP; varying float vFur;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+vShell = aShell; vOP = position; vFur = fur;
+transformed += normalize(objectNormal) * aShell * ${len.toFixed(4)} * (1.0 + fur * 0.8);
+transformed.y -= aShell * aShell * ${(len * 0.45).toFixed(4)};`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vShell; varying vec3 vOP; varying float vFur; uniform vec3 uSpot; uniform float uHasSpot;\n' + SHELL_GLSL)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+{
+  vec3 q = vOP * vec3(150.0, 95.0, 150.0);
+  float strand = fh(floor(q));
+  float clump = fn(vOP * 22.0);
+  float keep = strand * 0.75 + clump * 0.35;
+  if (keep < vShell * 0.9 + 0.12) discard;
+  diffuseColor.rgb *= 0.55 + 0.6 * vShell + 0.15 * clump;
+  if (uHasSpot > 0.5) { float sp = smoothstep(0.62, 0.7, fn(vOP * 9.0 + 3.0)); diffuseColor.rgb = mix(diffuseColor.rgb, uSpot, sp * 0.85); }
+}`);
+  };
+  m.customProgramCacheKey = () => 'furshell' + (spotCol ? 's' : '');
+  return m;
+}
 export const FUR: Record<string, { base: string; spots?: string; sheen?: string }> = {
   'Snow Leopard': { base: '#f1efec', spots: '#4a4a52' }, Cold: { base: '#4a7fe0' }, Expelled: { base: '#f2a8d8' }, Suspended: { base: '#2f7a3a' },
   Lava: { base: '#d42a2a' }, Frozen: { base: '#3db8ea' }, Pink: { base: '#f28ccb' }, Yowie: { base: '#c8282e' }, Chosen: { base: '#e6be3e' },
@@ -11,7 +45,7 @@ export const FUR: Record<string, { base: string; spots?: string; sheen?: string 
 };
 
 function furBlob(r: number, detail: number, sx: number, sy: number, sz: number, tuft: number, seed: number) {
-  let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(r, detail);
+  let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(r, Math.round(detail * DET_MUL));
   g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
   const P = g.attributes.position as THREE.BufferAttribute, v = new THREE.Vector3();
   const F = new Float32Array(P.count);
@@ -52,7 +86,7 @@ if (uHasSpot > 0.5) { float sp = smoothstep(0.62, 0.7, fn(vOP * 9.0 + 3.0)); dif
 `).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 { float hh = fn(vOP * vec3(120.0, 45.0, 120.0)); vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
   float dhx = dFdx(hh), dhy = dFdy(hh); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
-  normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2) * 0.012); }
+  normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2) * 0.012 + normal * 1e-7); }
 `);
   };
   m.customProgramCacheKey = () => 'fur' + (spotCol ? 's' : '');
@@ -133,11 +167,29 @@ export class LilFoot {
   private blink = 0;
   private eyes: THREE.Object3D[] = [];
   anim: Anim = 'idle';
+  shellMeshes: THREE.Object3D[] = [];
+  /** fur shells only when the camera is close enough to see them */
+  setDetail(camDist: number) { const v = camDist < 30; for (const s of this.shellMeshes) s.visible = v; }
   constructor(public traits: Record<string, string>, quality = 1) {
     const fur = FUR[traits['Fur type']] || FUR.Bambino;
     const furM = furMaterial(fur.base, fur.spots);
+    DET_MUL = [1, 3.2, 4.4][quality] ?? 1;
     const det = quality > 0 ? 4 : 3;
-    const mk = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0) => { const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; parent.add(me); return me; };
+    const shells = [0, 12, 18][quality] ?? 0;
+    const shellM = shells ? shellMaterial(fur.base, fur.spots, 0.028) : null;
+    const mk = (g: THREE.BufferGeometry, m: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0) => {
+      const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.castShadow = true; me.receiveShadow = true; parent.add(me);
+      if (m === furM && shellM && g.attributes.fur) {
+        const sg = g.clone();
+        const S = new Float32Array(shells); for (let i = 0; i < shells; i++) S[i] = (i + 1) / shells;
+        sg.setAttribute('aShell', new THREE.InstancedBufferAttribute(S, 1));
+        const im = new THREE.InstancedMesh(sg, shellM, shells);
+        for (let i = 0; i < shells; i++) im.setMatrixAt(i, new THREE.Matrix4());
+        im.castShadow = false; im.receiveShadow = true; im.frustumCulled = false;
+        me.add(im); this.shellMeshes.push(im);
+      }
+      return me;
+    };
     this.root.add(this.body);
     this.body.position.y = 0.45;
     // torso: pear shape with pot belly

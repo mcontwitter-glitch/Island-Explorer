@@ -2,7 +2,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { StructureType } from './content';
-import { oakGeo } from '../world/propgeo';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { broadleafGeo } from '../world/hdgeo';
+import { treeMaterials } from '../world/props';
+import { GFX } from '../core/quality';
 
 function canvasTex(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void, repeat = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -44,9 +47,9 @@ export function structureMaterials() {
     x.strokeStyle = '#12a5b8'; x.lineWidth = 8; x.beginPath(); x.moveTo(40, 205); for (let i = 0; i <= 8; i++) x.quadraticCurveTo(40 + i * 22 + 11, 195 + (i % 2 ? 10 : -10), 40 + (i + 1) * 22, 205); x.stroke();
   });
   MATS = {
-    plank: new THREE.MeshStandardMaterial({ map: plank, roughness: 0.85 }),
-    log: new THREE.MeshStandardMaterial({ map: log, roughness: 0.9 }),
-    roof: new THREE.MeshStandardMaterial({ map: shingle, roughness: 0.9 }),
+    plank: new THREE.MeshStandardMaterial({ map: plank, roughness: 0.82 }),
+    log: new THREE.MeshStandardMaterial({ map: log, roughness: 0.88 }),
+    roof: new THREE.MeshStandardMaterial({ map: shingle, roughness: 0.88 }),
     stone: new THREE.MeshStandardMaterial({ map: stone, roughness: 0.95 }),
     sail: new THREE.MeshStandardMaterial({ map: sail, roughness: 0.8, side: THREE.DoubleSide }),
     dark: new THREE.MeshStandardMaterial({ color: '#3a2618', roughness: 0.9 }),
@@ -69,8 +72,15 @@ class B {
     if (!this.parts.has(mat)) this.parts.set(mat, []);
     this.parts.get(mat)!.push(gg);
   }
-  box(mat: string, w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) { this.add(mat, new THREE.BoxGeometry(w, h, d), x, y, z, ry, rx, rz); }
-  cyl(mat: string, r0: number, r1: number, h: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, seg = 10) { this.add(mat, new THREE.CylinderGeometry(r1, r0, h, seg), x, y, z, ry, rx, rz); }
+  box(mat: string, w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, rx = 0, rz = 0) {
+    // bevelled, rounded-edge boards and blocks instead of hard cubes
+    const g = GFX.t >= 1 && mat !== 'glass' ? new RoundedBoxGeometry(w, h, d, GFX.t >= 2 ? 3 : 2, Math.min(w, h, d) * 0.22) : new THREE.BoxGeometry(w, h, d);
+    this.add(mat, g, x, y, z, ry, rx, rz);
+  }
+  cyl(mat: string, r0: number, r1: number, h: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, seg = 10) {
+    const s = GFX.t >= 1 ? Math.max(seg * 2, 18) : seg;
+    this.add(mat, new THREE.CylinderGeometry(r1, r0, h, s, GFX.t >= 1 ? Math.max(1, Math.round(h * 2)) : 1), x, y, z, ry, rx, rz);
+  }
   build() {
     const g = new THREE.Group(), M = structureMaterials();
     for (const [mat, arr] of this.parts) {
@@ -117,7 +127,12 @@ export function buildStructure(type: StructureType): StructureModel {
       b.box('dark', 1.3, 0.12, 0.3, 0, 0.4 + 6 * r * 2 - 0.1, D / 2);
       // gable roof
       const rise = 1.5, half = W / 2 + 0.55, slope = Math.atan2(rise, half), len = Math.hypot(rise, half);
-      for (const s of [-1, 1]) b.box('roof', len + 0.1, 0.14, D + 1.2, s * half / 2, top + rise / 2 + 0.08, 0, 0, 0, -s * slope);
+      // overlapping shingle courses on each roof slope
+      const rows = 8;
+      for (const s of [-1, 1]) for (let k = 0; k < rows; k++) {
+        const f = (k + 0.5) / rows, cx = s * half * (1 - f), cy = top + rise * f + 0.1;
+        b.box('roof', len / rows + 0.18, 0.09, D + 1.2, cx, cy, 0, 0, 0, -s * slope);
+      }
       b.cyl('log', 0.14, 0.14, D + 1.3, 0, top + rise + 0.1, 0, Math.PI / 2, 0, 0);
       // gable fill
       const tri = new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, rise)]);
@@ -138,7 +153,11 @@ export function buildStructure(type: StructureType): StructureModel {
     }
     case 'dock': {
       const L = 12, W = 2.4;
-      for (let z = 0; z < L; z += 0.34) b.box('plank', W, 0.07, 0.3, 0, 0, z + 0.15, 0, 0, (rand() - 0.5) * 0.02);
+      for (let z = 0; z < L; z += 0.34) b.box('plank', W * (0.97 + rand() * 0.06), 0.07, 0.3, (rand() - 0.5) * 0.06, (rand() - 0.5) * 0.015, z + 0.15, (rand() - 0.5) * 0.03, 0, (rand() - 0.5) * 0.02);
+      // rope lashings on the posts
+      for (let z = 0.3; z <= L; z += 2.2) for (const s of [-1, 1]) for (const yy of [-0.05, 0.05]) b.add('rope', new THREE.TorusGeometry(0.135, 0.022, 8, 24), s * (W / 2 + 0.05), yy - 0.18, z, 0, Math.PI / 2, 0);
+      // top rail along the walkway
+      b.cyl('log', 0.05, 0.05, L, W / 2 + 0.05, 0.92, L / 2, Math.PI / 2, 0, 0);
       for (const s of [-1, 1]) b.box('plank', 0.12, 0.2, L, s * (W / 2 - 0.06), -0.12, L / 2);
       for (let z = 0.3; z <= L; z += 2.2) for (const s of [-1, 1]) b.cyl('log', 0.13, 0.12, 14, s * (W / 2 + 0.05), -7, z);
       for (const s of [-1, 1]) { b.cyl('dark', 0.1, 0.12, 0.6, s * 0.8, 0.3, L - 0.3); }
@@ -176,9 +195,9 @@ export function buildStructure(type: StructureType): StructureModel {
       b.add('plank', new THREE.BoxGeometry(1.3, 0.12, rampLen), mx, Hd / 2, mz, yaw, ang, 0);
       for (let k = 0; k < 9; k++) { const t = k / 8; b.box('dark', 1.35, 0.05, 0.06, rx * (deckR - 0.2 + run * (1 - t)), Hd * t + 0.08, rz * (deckR - 0.2 + run * (1 - t)), yaw); }
       // canopy above
-      const can = oakGeo(0, 'green'); can.scale(2.0, 1.6, 2.0); can.translate(0, 1.5, 0);
+      const can = broadleafGeo(0, 'green', 11).clone(); can.scale(1.9, 1.55, 1.9); can.translate(0, 1.6, 0);
       const g = b.build();
-      const canMesh = new THREE.Mesh(can, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+      const canMesh = new THREE.Mesh(can, treeMaterials());
       canMesh.castShadow = true; g.add(canMesh);
       col.push({ x: 0, y: 3, z: 0, hx: 0.85, hy: 3, hz: 0.85 });
       col.push({ x: 0, y: Hd, z: 0, hx: deckR * 0.75, hy: 0.09, hz: deckR * 0.75, ry: Math.PI / 8 });
@@ -188,7 +207,7 @@ export function buildStructure(type: StructureType): StructureModel {
     }
     case 'boat': {
       // hull from cross-sections
-      const L = 4.6, Wd = 1.7, Hh = 0.8, NS = 18, NR = 10;
+      const L = 4.6, Wd = 1.7, Hh = 0.8, NS = GFX.t >= 1 ? 48 : 18, NR = GFX.t >= 1 ? 24 : 10;
       const pos: number[] = [], uv: number[] = [], idx: number[] = [];
       for (let i = 0; i <= NS; i++) {
         const t = i / NS, z = (t - 0.5) * L;
@@ -211,11 +230,22 @@ export function buildStructure(type: StructureType): StructureModel {
       b.cyl('log', 0.05, 0.05, 2.2, 0, 0.55, -0.4, 0, 0, Math.PI / 2 - 0.05);
       // oars
       for (const s of [-1, 1]) b.cyl('plank', 0.03, 0.03, 2.4, s * 1.0, 0.0, -0.4, 0.15, 0, s * 1.2);
+      // gunwale rails, ribs, rudder, boom and rigging
+      const gun = (s: number) => { const pts: THREE.Vector3[] = []; for (let i = 0; i <= 16; i++) { const t = i / 16, z = (t - 0.5) * L; const bow = Math.pow(Math.max(0, t - 0.55) / 0.45, 1.7), stern = Math.pow(Math.max(0, 0.18 - t) / 0.18, 2); pts.push(new THREE.Vector3(s * Wd / 2 * (1 - bow * 0.97 - stern * 0.25), 0.02 + bow * 0.12, z)); } return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 48, 0.05, 10, false); };
+      if (GFX.t >= 1) { b.add('trim', gun(-1)); b.add('trim', gun(1)); }
+      for (let k = 0; k < 6; k++) { const z = -1.6 + k * 0.6; b.add('dark', new THREE.TorusGeometry(Wd * 0.42, 0.025, 6, 24, Math.PI), 0, -0.05, z, 0, 0, Math.PI); }
+      b.box('dark', 0.06, 0.7, 0.45, 0, -0.35, -L / 2 - 0.1);
+      b.cyl('log', 0.035, 0.035, 2.1, 0, 0.78, -0.42, Math.PI / 2, 0, 0);
+      b.cyl('rope', 0.008, 0.008, 3.8, 0, 2.55, 1.55, -0.42, 0, 0);
+      b.cyl('rope', 0.008, 0.008, 3.6, 0, 2.5, -0.35, 0.38, 0, 0);
       const g = b.build(); g.add(hull);
+      // billowing sail: a subdivided triangle bellied out by the wind
       const sailGeo = new THREE.BufferGeometry();
-      sailGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 4.2, 0.62, 0, 0.75, 0.62, 0, 0.75, -1.45, 0, 0.75, -1.45], 3));
-      sailGeo.setAttribute('uv', new THREE.Float32BufferAttribute([0.5, 1, 1, 0, 0, 0, 0, 0], 2));
-      sailGeo.setIndex([0, 1, 2]); sailGeo.computeVertexNormals();
+      { const SN = GFX.t >= 1 ? 24 : 6; const A = new THREE.Vector3(0, 4.2, 0.62), Bv = new THREE.Vector3(0, 0.8, 0.62), C = new THREE.Vector3(0, 0.8, -1.45); const sp: number[] = [], su: number[] = [], si: number[] = [];
+        const row = (i: number) => (i * (i + 1)) / 2;
+        for (let i = 0; i <= SN; i++) for (let j = 0; j <= i; j++) { const u = i / SN, v = i ? j / i : 0; const p = A.clone().lerp(Bv, u).lerp(A.clone().lerp(C, u), v); const belly = Math.sin(Math.PI * u) * Math.sin(Math.PI * v) * 0.35 * u; p.x += belly; sp.push(p.x, p.y, p.z); su.push(0.5 - (v - 0.5) * u, 1 - u); }
+        for (let i = 0; i < SN; i++) for (let j = 0; j <= i; j++) { const a = row(i) + j, b2 = row(i + 1) + j, c2 = row(i + 1) + j + 1; si.push(a, b2, c2); if (j < i) si.push(a, c2, a + 1); }
+        sailGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2)); sailGeo.setIndex(si); sailGeo.computeVertexNormals(); }
       const sailM = new THREE.Mesh(sailGeo, structureMaterials().sail); sailM.name = 'sail'; sailM.castShadow = true; g.add(sailM);
       return { group: g, colliders: [], footprint: 2.5 };
     }

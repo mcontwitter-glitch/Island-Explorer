@@ -1,41 +1,39 @@
 import * as THREE from 'three';
-import { EffectComposer, RenderPass, EffectPass, BloomEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect, VignetteEffect } from 'postprocessing';
 import './style.css';
+import { readQuality, setGfx } from './core/quality';
+import { installAtmosphere } from './core/fog';
+import { sunDirection } from './world/env';
+import { Post } from './core/post';
 import { Game } from './game/game';
+
+installAtmosphere(sunDirection());
 
 const canvas = document.getElementById('game') as HTMLCanvasElement;
 const params = new URLSearchParams(location.search);
 const touch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
-const quality = ((params.get('q') as 'high' | 'low') || (localStorage.getItem('multisea-quality') as 'high' | 'low') || (touch ? 'low' : 'high'));
-const usePost = quality === 'high' && params.get('post') !== '0';
+const quality = readQuality(params, touch);
+setGfx(quality);
+const usePost = params.get('post') !== '0';
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: !usePost, powerPreference: 'high-performance', stencil: false });
-renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'high' ? 1.5 : 1));
+renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'ultra' ? 2 : quality === 'high' ? 1.25 : 1));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFShadowMap;
-renderer.toneMapping = usePost ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 0.95;
+renderer.shadowMap.type = quality === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+renderer.toneMapping = usePost ? THREE.NoToneMapping : THREE.AgXToneMapping;
+renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.info.autoReset = false;
 
 const game = new Game(renderer, quality, canvas);
 (window as any).__game = game;
 
-let composer: EffectComposer | null = null;
-function setupPost() {
-  if (!usePost) return;
-  composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0 });
-  composer.addPass(new RenderPass(game.scene, game.camera));
-  const bloom = new BloomEffect({ luminanceThreshold: 1.0, luminanceSmoothing: 0.25, intensity: 0.65, mipmapBlur: true, radius: 0.7 });
-  const tone = new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC });
-  composer.addPass(new EffectPass(game.camera, bloom, new VignetteEffect({ darkness: 0.35, offset: 0.35 }), tone));
-  composer.addPass(new EffectPass(game.camera, new SMAAEffect()));
-}
-
+let post: Post | null = null;
 function resize() {
   renderer.setSize(innerWidth, innerHeight, false);
   game.camera.aspect = innerWidth / innerHeight; game.camera.updateProjectionMatrix();
-  composer?.setSize(innerWidth, innerHeight);
+  post?.setSize(innerWidth, innerHeight);
+  game.onResize();
 }
 window.addEventListener('resize', resize);
 
@@ -44,7 +42,7 @@ let frames = 0, fpsT = performance.now(), fps = 0;
 (window as any).__fps = () => fps;
 async function boot() {
   await game.init((f, s) => { bar.style.width = (f * 100).toFixed(0) + '%'; label.textContent = s; });
-  setupPost();
+  if (usePost) { post = new Post(renderer, game.scene, game.camera, quality); game.post = post; }
   resize();
   // warm up shaders before showing the world
   renderer.compile(game.scene, game.camera);
@@ -54,8 +52,10 @@ async function boot() {
     let last = performance.now();
     const loop = (now: number) => {
       const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
+      renderer.info.reset();
       game.update(dt);
-      if (composer) composer.render(dt); else renderer.render(game.scene, game.camera);
+      game.renderReflections();
+      if (post) post.render(dt); else renderer.render(game.scene, game.camera);
       frames++;
       if (now - fpsT > 1000) { fps = frames * 1000 / (now - fpsT); frames = 0; fpsT = now; }
       requestAnimationFrame(loop);

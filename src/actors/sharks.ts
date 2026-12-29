@@ -5,6 +5,8 @@ import { underwaterMaterial } from '../world/env';
 import { IslandDef } from '../world/islandgen';
 import { mulberry32 } from '../core/noise';
 import { SHARK_NAMES } from '../game/content';
+import { pnTessellate } from './pn';
+import { GFX } from '../core/quality';
 
 // --- gene palettes (ported from the shark engine)
 const hx = (h: string) => [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
@@ -24,6 +26,9 @@ const DAMAGE = [34, 24, 12, 0, 28];
 
 interface MeshInfo { sp: number; sex: number; vOff: number; vCount: number; iOff: number; iCount: number }
 const geos = new Map<string, THREE.BufferGeometry>();
+const geosHi = new Map<string, THREE.BufferGeometry>();
+/** smooth, dense close-up version of a shark mesh (built lazily, shared per species+sex) */
+function hiGeo(key: string) { let g = geosHi.get(key); if (!g) { g = pnTessellate(geos.get(key)!, GFX.t >= 2 ? 3 : 2); geosHi.set(key, g); } return g; }
 export async function loadSharkGeometry(base: string) {
   const [meta, bin] = await Promise.all([fetch(base + 'assets/sharks/sharks.json').then(r => r.json()), fetch(base + 'assets/sharks/sharks.bin').then(r => r.arrayBuffer())]);
   for (const m of meta.meshes as MeshInfo[]) {
@@ -46,7 +51,7 @@ export async function loadSharkGeometry(base: string) {
 }
 
 function sharkMaterial(sp: number, body: THREE.Color, belly: THREE.Color, fin: THREE.Color, pat: number) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.0, envMapIntensity: 0.9 });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0.0, envMapIntensity: 1.0 });
   const u = {
     uT: { value: Math.random() * 10 }, uAmp: { value: 1 }, uFreq: { value: 6 }, uJaw: { value: 0 },
     uBody: { value: body }, uBelly: { value: belly }, uFin: { value: fin }, uPat: { value: pat }, uSp: { value: sp },
@@ -85,6 +90,7 @@ float sfbm(vec2 p){return snz(p)*0.55+snz(p*2.1+5.2)*0.3+snz(p*4.3+1.7)*0.15;}
 float spots(vec2 g,float r){vec2 id=floor(g);vec2 f=fract(g)-0.5;f+=vec2(shh(id)-0.5,shh(id+3.1)-0.5)*0.4;return smoothstep(r,r*0.6,length(f));}
 `)
       .replace('#include <color_fragment>', `#include <color_fragment>
+float sharkDH = 0.0;
 {
  float part = vSU.z, along = vSU.x, up = vSU.y;
  bool isFin = (part > 0.5 && part < 2.5) || part > 3.5;
@@ -130,12 +136,25 @@ float spots(vec2 g,float r){vec2 id=floor(g);vec2 f=fract(g)-0.5;f+=vec2(shh(id)
      else if (uPat > 4.5) { float n = sfbm(vec2(u * 8.0, up * 5.0)); col = mix(col, col * 0.55 + uFin * 0.2, smoothstep(0.5, 0.64, n) * dorsal); }
    }
    // gill slits
-   if (uSp < 2.5 || uSp > 3.5) { float gx = (u - 0.74) * 60.0; float gill = (1.0 - smoothstep(0.0, 0.35, abs(fract(gx) - 0.5))) * step(0.0, gx) * step(gx, 5.0) * smoothstep(0.25, 0.35, up) * smoothstep(0.62, 0.5, up); col *= 1.0 - gill * 0.45; }
+   if (uSp < 2.5 || uSp > 3.5) { float gx = (u - 0.74) * 60.0; float gill = (1.0 - smoothstep(0.0, 0.35, abs(fract(gx) - 0.5))) * step(0.0, gx) * step(gx, 5.0) * smoothstep(0.25, 0.35, up) * smoothstep(0.62, 0.5, up); col *= 1.0 - gill * 0.55; sharkDH -= gill * 0.9; }
+   // dermal denticles: fine streaks running nose to tail + soft skin folds
+   sharkDH += (sfbm(vec2(vSO.x * 70.0, (vSO.y * 0.7 + vSO.z) * 26.0)) - 0.5) * 0.22 + (sfbm(vec2(vSO.x * 9.0, vSO.y * 6.0)) - 0.5) * 0.25;
+   // countershading edge: slightly darker lateral line
+   col *= 1.0 - 0.08 * smoothstep(0.03, 0.0, abs(up - 0.5 - 0.03 * sin(u * 20.0)));
  }
  diffuseColor.rgb = col;
 }`);
   };
-  m.customProgramCacheKey = () => 'shark-v1';
+  m.onBeforeCompile = ((prev) => (sh: any, r: any) => {
+    prev(sh, r);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vSU.z > 2.5 && vSU.z < 3.5) roughnessFactor = 0.05;\nif (vSU.z > 6.5 && vSU.z < 7.5) roughnessFactor = 0.25;')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+{ vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
+  float dhx = dFdx(sharkDH), dhy = dFdy(sharkDH); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
+  normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2) * 0.018 + normal * 1e-7); }`);
+  })(m.onBeforeCompile);
+  m.customProgramCacheKey = () => 'shark-v2';
   return underwaterMaterial(m);
 }
 
@@ -144,6 +163,7 @@ export interface SharkCtx { player: THREE.Vector3; playerInWater: boolean; playe
 export class Shark {
   group = new THREE.Group();
   mesh: THREE.Mesh;
+  meshHi: THREE.Mesh | null = null;
   u: any;
   pos = new THREE.Vector3();
   vel = new THREE.Vector3();
@@ -184,6 +204,17 @@ export class Shark {
     this.u.uFreq.value = sp === 3 ? 2.2 : 5.5;
   }
 
+  /** swap in the dense PN-tessellated mesh when the camera is close */
+  setDetail(camDist: number) {
+    if (GFX.t < 1) return;
+    const want = camDist < 45;
+    if (want && !this.meshHi) {
+      this.meshHi = new THREE.Mesh(hiGeo(this.sp + '-' + this.sex), this.mesh.material);
+      this.meshHi.scale.copy(this.mesh.scale); this.meshHi.renderOrder = 2; this.meshHi.frustumCulled = false;
+      this.group.add(this.meshHi);
+    }
+    if (this.meshHi) { this.meshHi.visible = want; this.mesh.visible = !want; }
+  }
   update(dt: number, t: number, ctx: SharkCtx) {
     const sp = this.sp;
     const toP = ctx.player.clone().sub(this.pos);
@@ -280,6 +311,7 @@ export class SharkSchool {
       const d = s.pos.distanceTo(cam);
       const near = d < 260;
       s.group.visible = near;
+      if (near) s.setDetail(d);
       if (near || Math.random() < 0.08) s.update(near ? dt : dt * 12, t, ctx);
     }
   }

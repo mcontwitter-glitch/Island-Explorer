@@ -34,17 +34,17 @@ await step('harvest', async () => {
 });
 
 await step('build', async () => {
-  await ev(() => { const g = window.__game; g.debug.give(80); g.debug.teleport(g.spawn.x, g.spawn.y + 0.3, g.spawn.z); });
+  await ev(() => { const g = window.__game; g.debug.give(300); g.debug.teleport(g.spawn.x, g.spawn.y + 0.3, g.spawn.z); });
   await page.waitForTimeout(1500);
   const out = {};
   // face toward open water from the spawn beach
   const face = await ev(() => { const g = window.__game, d = g.defs[0]; return Math.atan2(-(g.spawn.x - d.cx), -(g.spawn.z - d.cz)); });
-  for (const [key, type] of [['Digit1', 'home'], ['Digit2', 'dock'], ['Digit4', 'boat']]) {
+  for (const [key, type] of [['Digit1', 'home'], ['Digit3', 'treehouse'], ['Digit2', 'dock'], ['Digit4', 'boat']]) {
     let placed = false, why = '';
     for (let tryN = 0; tryN < 10 && !placed; tryN++) {
-      const yaw = face + (type === 'home' ? Math.PI : 0) + (tryN % 2 ? 1 : -1) * Math.ceil(tryN / 2) * 0.35;
-      if (type === 'home') await ev((y) => window.__game.debug.setFacing(y), yaw);
-      if (type !== 'home') await ev(([k, ty]) => {
+      const inl = type === 'home' || type === 'treehouse'; const yaw = face + (inl ? Math.PI : 0) + (type === 'treehouse' ? 0.9 : 0) + (tryN % 2 ? 1 : -1) * Math.ceil(tryN / 2) * 0.35;
+      if (inl) await ev((y) => window.__game.debug.setFacing(y), yaw);
+      if (!inl) await ev(([k, ty]) => {
         const g = window.__game, d = g.defs[0];
         const a0 = Math.atan2(g.spawn.x - d.cx, g.spawn.z - d.cz) + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.25;
         const dx = Math.sin(a0), dz = Math.cos(a0);

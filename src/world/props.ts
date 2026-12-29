@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type { Collider } from '@dimforge/rapier3d-compat';
 import { IslandDef, PropKind, Biome } from './islandgen';
 import * as G from './propgeo';
+import * as HD from './hdgeo';
+import { GFX } from '../core/quality';
+import { LAYER_NO_REFLECT } from './reflection';
 import { underwaterMaterial } from './env';
 import { Physics } from '../core/physics';
 import { RES, Resource } from '../game/content';
@@ -43,50 +46,56 @@ const BUSH_TINT: Record<Biome, string> = { Mountain: '#3f7a30', Frozen: '#5a7a6a
 const CORALS = ['#ff7a5a', '#ff5aa8', '#ffb43a', '#b45aff', '#5ad0ff', '#ff3a5a', '#f0f060'];
 const FLOWERS = ['#ff6fa8', '#ffd23a', '#ffffff', '#b78cff', '#ff8a3a'];
 
-interface KindDef { geo: () => THREE.BufferGeometry; lowGeo?: () => THREE.BufferGeometry; mat: () => THREE.Material; far: number; shadow?: boolean; under?: boolean; harvest?: { give: Partial<Record<Resource, number>>; time: number; verb: string; label: string }; collide?: { type: 'cyl' | 'ball'; r: number; h?: number }; tint?: (d: IslandDef, r: () => number) => string | null; scaleY?: 'kelp' }
+interface KindDef { geo: () => THREE.BufferGeometry; lowGeo?: () => THREE.BufferGeometry; mat: () => THREE.Material | THREE.Material[]; far: number; near?: number; cards?: boolean; noReflect?: boolean; shadow?: boolean; under?: boolean; harvest?: { give: Partial<Record<Resource, number>>; time: number; verb: string; label: string }; collide?: { type: 'cyl' | 'ball'; r: number; h?: number }; tint?: (d: IslandDef, r: () => number) => string | null; scaleY?: 'kelp' }
 
 const matCache = new Map<string, THREE.Material>();
 const cm = (k: string, f: () => THREE.Material) => { let m = matCache.get(k); if (!m) { m = f(); matCache.set(k, m); } return m; };
 const geoCache = new Map<string, THREE.BufferGeometry>();
 const cg = (k: string, f: () => THREE.BufferGeometry) => { let g = geoCache.get(k); if (!g) { g = f(); geoCache.set(k, g); } return g; };
 
-const foliage = () => cm('foliage', () => swayMaterial({ roughness: 0.85 }, 0.18));
+let LEAF_TEX: THREE.Texture | null = null;
+const leafTex = () => (LEAF_TEX ||= HD.makeLeafTexture());
+const foliage = () => cm('foliage', () => swayMaterial({ roughness: 0.85 }, 0.18, 'wind', 0.05));
+const leaves = () => cm('leaves', () => swayMaterial({ roughness: 0.78, map: leafTex(), alphaTest: 0.42, side: THREE.DoubleSide }, 0.22, 'wind', 0.07));
+const tree = (): THREE.Material[] => [foliage() as THREE.Material, leaves() as THREE.Material];
+export const treeMaterials = (): THREE.Material[] => tree();
+const leafDepth = () => cm('leafDepth', () => new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: leafTex(), alphaTest: 0.42 }));
 const solid = () => cm('solid', () => swayMaterial({ roughness: 0.9 }, 0.0));
 const crystalM = () => cm('crystal', () => swayMaterial({ roughness: 0.12, metalness: 0.2, envMapIntensity: 2.2, transparent: false }, 0, 'wind', 0.55));
 const slimeM = () => cm('slime', () => swayMaterial({ roughness: 0.18, envMapIntensity: 1.6 }, 0.08, 'wind', 0.12));
 const obsidianM = () => cm('obsid', () => swayMaterial({ roughness: 0.06, metalness: 0.4, envMapIntensity: 2.5 }, 0));
 const grassM = () => cm('grass', () => swayMaterial({ roughness: 0.95, side: THREE.DoubleSide }, 0.22));
 const reefM = () => cm('reef', () => underwaterMaterial(swayMaterial({ roughness: 0.8, side: THREE.DoubleSide }, 0.35, 'water')));
-const kelpM = () => cm('kelp', () => underwaterMaterial(swayMaterial({ roughness: 0.7, side: THREE.DoubleSide }, 0.9, 'water')));
+const kelpM = () => cm('kelp', () => underwaterMaterial(swayMaterial({ roughness: 0.6, side: THREE.DoubleSide }, 0.9, 'water', 0.16)));
 const coralM = () => cm('coral', () => underwaterMaterial(swayMaterial({ roughness: 0.7 }, 0.0, 'water', 0.06)));
 const floatM = () => cm('float', () => swayMaterial({ roughness: 0.9 }, 0, 'bob'));
 
 const WOOD = (n: number, extra: Partial<Record<Resource, number>> = {}) => ({ give: { wood: n, ...extra }, time: 1.4, verb: 'Chop', label: 'tree' });
 export const KINDS: Record<PropKind, KindDef> = {
-  pine: { geo: () => cg('pine', () => G.pineGeo(false)), lowGeo: () => cg('pineL', () => G.pineGeo(false, 1)), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(3), label: 'pine tree' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
-  snowpine: { geo: () => cg('spine', () => G.pineGeo(true)), lowGeo: () => cg('spineL', () => G.pineGeo(true, 1)), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(3), label: 'snowy pine' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
-  oak: { geo: () => cg('oak', () => G.oakGeo(0)), lowGeo: () => cg('oakL', () => G.oakGeo(1)), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(4), label: 'oak tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
-  palm: { geo: () => cg('palm', () => G.palmGeo(0)), lowGeo: () => cg('palmL', () => G.palmGeo(1)), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(2, { fiber: 2 }), label: 'palm tree' }, collide: { type: 'cyl', r: 0.3, h: 3 } },
+  pine: { geo: () => cg('pine', () => HD.coniferGeo(0, false)), lowGeo: () => cg('pineL', () => HD.coniferGeo(1, false)), mat: tree, cards: true, near: 55, far: 2600, shadow: true, harvest: { ...WOOD(3), label: 'pine tree' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
+  snowpine: { geo: () => cg('spine', () => HD.coniferGeo(0, true)), lowGeo: () => cg('spineL', () => HD.coniferGeo(1, true)), mat: tree, cards: true, near: 55, far: 2600, shadow: true, harvest: { ...WOOD(3), label: 'snowy pine' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
+  oak: { geo: () => cg('oak', () => HD.broadleafGeo(0, 'green')), lowGeo: () => cg('oakL', () => HD.broadleafGeo(1, 'green')), mat: tree, cards: true, near: 55, far: 2600, shadow: true, harvest: { ...WOOD(4), label: 'oak tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
+  palm: { geo: () => cg('palm', () => HD.palmHDGeo(0)), lowGeo: () => cg('palmL', () => HD.palmHDGeo(1)), mat: tree, cards: true, near: 55, far: 2600, shadow: true, harvest: { ...WOOD(2, { fiber: 2 }), label: 'palm tree' }, collide: { type: 'cyl', r: 0.3, h: 3 } },
   cactus: { geo: () => cg('cactus', () => G.cactusGeo(0)), lowGeo: () => cg('cactusL', () => G.cactusGeo(1)), mat: solid, far: 1800, shadow: true, harvest: { give: { fiber: 3 }, time: 1.0, verb: 'Harvest', label: 'cactus' }, collide: { type: 'cyl', r: 0.45, h: 2 } },
-  slimetree: { geo: () => cg('stree', () => G.oakGeo(0, 'slime')), lowGeo: () => cg('streeL', () => G.oakGeo(1, 'slime')), mat: slimeM, far: 2600, shadow: true, harvest: { ...WOOD(2, { slime: 2 }), label: 'slime tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
+  slimetree: { geo: () => cg('stree', () => HD.broadleafGeo(0, 'slime', 5)), lowGeo: () => cg('streeL', () => HD.broadleafGeo(1, 'slime', 5)), mat: () => [slimeM(), leaves()], cards: true, near: 55, far: 2600, shadow: true, harvest: { ...WOOD(2, { slime: 2 }), label: 'slime tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
   deadtree: { geo: () => cg('dead', () => G.deadTreeGeo(0)), lowGeo: () => cg('deadL', () => G.deadTreeGeo(1)), mat: solid, far: 2000, shadow: true, harvest: { ...WOOD(3), label: 'charred tree' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
-  crystaltree: { geo: () => cg('ctree', () => G.oakGeo(0, 'pastel')), lowGeo: () => cg('ctreeL', () => G.oakGeo(1, 'pastel')), mat: foliage, far: 2600, shadow: true, harvest: { ...WOOD(2, { crystal: 1 }), label: 'prism tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
-  rock: { geo: () => cg('rock', () => G.rockGeo(1)), lowGeo: () => cg('rockL', () => G.rockGeo(1, 1)), mat: solid, far: 900, shadow: true, harvest: { give: { stone: 2 }, time: 1.3, verb: 'Mine', label: 'rock' }, collide: { type: 'ball', r: 0.7 }, tint: d => ROCK_TINT[d.biome] },
-  boulder: { geo: () => cg('boulder', () => G.rockGeo(7, 0, 0.75)), lowGeo: () => cg('boulderL', () => G.rockGeo(7, 1, 0.75)), mat: solid, far: 2200, shadow: true, harvest: { give: { stone: 5 }, time: 2.4, verb: 'Mine', label: 'boulder' }, collide: { type: 'ball', r: 1.8 }, tint: d => ROCK_TINT[d.biome] },
+  crystaltree: { geo: () => cg('ctree', () => HD.broadleafGeo(0, 'blossom', 7)), lowGeo: () => cg('ctreeL', () => HD.broadleafGeo(1, 'blossom', 7)), mat: tree, cards: true, near: 55, far: 2600, shadow: true, harvest: { ...WOOD(2, { crystal: 1 }), label: 'prism tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
+  rock: { geo: () => cg('rock', () => HD.rockHDGeo(1, 0, 0.62, false)), lowGeo: () => cg('rockL', () => HD.rockHDGeo(1, 1, 0.62, false)), mat: solid, far: 320, near: 50, shadow: true, harvest: { give: { stone: 2 }, time: 1.3, verb: 'Mine', label: 'rock' }, collide: { type: 'ball', r: 0.7 }, tint: d => ROCK_TINT[d.biome] },
+  boulder: { geo: () => cg('boulder', () => HD.rockHDGeo(7, 0, 0.75)), lowGeo: () => cg('boulderL', () => HD.rockHDGeo(7, 1, 0.75)), mat: solid, far: 1400, near: 80, shadow: true, harvest: { give: { stone: 5 }, time: 2.4, verb: 'Mine', label: 'boulder' }, collide: { type: 'ball', r: 1.8 }, tint: d => ROCK_TINT[d.biome] },
   obsidian: { geo: () => cg('obs', () => G.obsidianGeo()), mat: obsidianM, far: 900, shadow: true, harvest: { give: { obsidian: 2 }, time: 1.6, verb: 'Mine', label: 'obsidian' }, collide: { type: 'ball', r: 0.7 } },
   icespike: { geo: () => cg('ice', () => G.iceSpikeGeo()), mat: crystalM, far: 1200, shadow: true, harvest: { give: { ice: 2 }, time: 1.2, verb: 'Mine', label: 'ice spike' }, collide: { type: 'ball', r: 0.8 } },
   crystal: { geo: () => cg('crys', () => G.crystalGeo()), mat: crystalM, far: 1400, shadow: true, harvest: { give: { crystal: 2 }, time: 1.6, verb: 'Mine', label: 'crystal' }, collide: { type: 'ball', r: 0.5 }, tint: d => CRYSTAL_COL[d.crystal] || '#9ad' },
-  slimepod: { geo: () => cg('pod', () => G.slimePodGeo()), mat: slimeM, far: 220, harvest: { give: { slime: 2 }, time: 0.8, verb: 'Scoop', label: 'slime pod' } },
+  slimepod: { geo: () => cg('pod', () => G.slimePodGeo()), mat: slimeM, far: 140, harvest: { give: { slime: 2 }, time: 0.8, verb: 'Scoop', label: 'slime pod' } },
   mushroom: { geo: () => cg('mush', () => G.mushroomGeo()), mat: () => cm('mush', () => swayMaterial({ roughness: 0.6 }, 0.0, 'wind', 0.25)), far: 120, harvest: { give: { slime: 1, fiber: 1 }, time: 0.6, verb: 'Pick', label: 'glow mushroom' } },
-  bush: { geo: () => cg('bush', () => G.bushGeo()), mat: foliage, far: 170, harvest: { give: { fiber: 2 }, time: 0.8, verb: 'Gather', label: 'bush' }, tint: d => BUSH_TINT[d.biome] },
-  grass: { geo: () => cg('grass', () => G.grassGeo()), mat: grassM, far: 70, tint: d => GRASS_TINT[d.biome] },
-  flower: { geo: () => cg('flower', () => G.flowerGeo()), mat: foliage, far: 60, tint: (_, r) => FLOWERS[Math.floor(r() * FLOWERS.length)] },
+  bush: { geo: () => cg('bush', () => HD.shrubGeo(0)), lowGeo: () => cg('bushL', () => HD.shrubGeo(1)), mat: tree, cards: true, shadow: true, near: 45, far: 260, harvest: { give: { fiber: 2 }, time: 0.8, verb: 'Gather', label: 'bush' }, tint: d => BUSH_TINT[d.biome] },
+  grass: { geo: () => cg('grass', () => HD.grassClumpGeo()), mat: grassM, far: [45, 60, 80][GFX.t], noReflect: true, tint: d => GRASS_TINT[d.biome] },
+  flower: { geo: () => cg('flower', () => G.flowerGeo()), mat: foliage, far: 60, noReflect: true, tint: (_, r) => FLOWERS[Math.floor(r() * FLOWERS.length)] },
   shell: { geo: () => cg('shell', () => G.shellGeo()), mat: solid, far: 60, harvest: { give: { shells: 1 }, time: 0.4, verb: 'Pick up', label: 'shell' } },
-  kelp: { geo: () => cg('kelp', () => G.kelpGeo()), mat: kelpM, far: 170, under: true, scaleY: 'kelp', harvest: { give: { fiber: 2 }, time: 0.9, verb: 'Cut', label: 'kelp' } },
-  seagrass: { geo: () => cg('sgrass', () => G.seagrassGeo()), mat: reefM, far: 70, under: true },
-  coral: { geo: () => cg('coral', () => G.coralGeo(3)), lowGeo: () => cg('coralL', () => G.coralGeo(1)), mat: coralM, far: 110, under: true, tint: (_, r) => CORALS[Math.floor(r() * CORALS.length)] },
-  coralfan: { geo: () => cg('fan', () => G.coralFanGeo()), mat: reefM, far: 110, under: true, tint: (_, r) => CORALS[Math.floor(r() * CORALS.length)] },
-  brain: { geo: () => cg('brain', () => G.brainCoralGeo()), mat: coralM, far: 120, under: true, tint: (_, r) => ['#d8b46a', '#9ac85a', '#e89a7a', '#c8a0e0'][Math.floor(r() * 4)] },
+  kelp: { geo: () => cg('kelp', () => HD.kelpHDGeo()), lowGeo: () => cg('kelpL', () => G.kelpGeo()), near: 40, mat: kelpM, far: 120, noReflect: true, under: true, scaleY: 'kelp', harvest: { give: { fiber: 2 }, time: 0.9, verb: 'Cut', label: 'kelp' } },
+  seagrass: { geo: () => cg('sgrass', () => G.seagrassGeo()), mat: reefM, far: 70, noReflect: true, under: true },
+  coral: { geo: () => cg('coral', () => HD.coralHDGeo(0)), lowGeo: () => cg('coralL', () => G.coralGeo(1)), near: 32, mat: coralM, far: 80, noReflect: true, under: true, tint: (_, r) => CORALS[Math.floor(r() * CORALS.length)] },
+  coralfan: { geo: () => cg('fan', () => G.coralFanGeo()), mat: reefM, far: 110, noReflect: true, under: true, tint: (_, r) => CORALS[Math.floor(r() * CORALS.length)] },
+  brain: { geo: () => cg('brain', () => HD.brainHDGeo()), lowGeo: () => cg('brainL', () => G.brainCoralGeo()), near: 22, mat: coralM, far: 75, noReflect: true, under: true, tint: (_, r) => ['#d8b46a', '#9ac85a', '#e89a7a', '#c8a0e0'][Math.floor(r() * 4)] },
   floatrock: { geo: () => cg('frock', () => G.floatRockGeo()), mat: floatM, far: 3000, shadow: true },
 };
 
@@ -151,12 +160,14 @@ export class Props {
         high.instanceMatrix.needsUpdate = true; if (low) low.instanceMatrix.needsUpdate = true;
         high.computeBoundingSphere(); if (low) low.boundingSphere = high.boundingSphere!.clone();
         high.castShadow = !!K.shadow; high.receiveShadow = !K.under;
+        if (K.cards && K.shadow) high.customDepthMaterial = leafDepth();
+        if (K.noReflect) { high.layers.set(LAYER_NO_REFLECT); low?.layers.set(LAYER_NO_REFLECT); }
         if (low) { low.castShadow = false; low.receiveShadow = false; }
         if (K.under) { high.renderOrder = 2; if (low) low.renderOrder = 2; }
         high.visible = false; if (low) low.visible = false;
         g.add(high); if (low) g.add(low);
         const [tx, tz] = key.split(',').map(Number);
-        ip.kinds.push({ kind, high, low, far: this.mobile ? K.far * 0.7 : K.far, near: NEAR_HIGH, cx: (tx + 0.5) * TILE, cz: (tz + 0.5) * TILE, r: TILE * 0.71 });
+        ip.kinds.push({ kind, high, low, far: this.mobile ? K.far * 0.7 : K.far, near: (K.near ?? NEAR_HIGH) * [0.7, 1, 1.5][GFX.t], cx: (tx + 0.5) * TILE, cz: (tz + 0.5) * TILE, r: TILE * 0.71 });
       }
     }
     this.group.add(g);

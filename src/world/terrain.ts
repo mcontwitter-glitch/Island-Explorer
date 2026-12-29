@@ -4,6 +4,7 @@ import { IslandDef, WORLD_HALF, Biome } from './islandgen';
 import { WorkerPool } from './workers';
 import { Physics } from '../core/physics';
 import { CAUSTIC_GLSL } from '../core/textures';
+import { GFX } from '../core/quality';
 
 const BIOME_ID: Record<Biome, number> = { Mountain: 0, Frozen: 1, Desert: 2, Slime: 3, Lava: 4, Diamond: 5 };
 
@@ -32,7 +33,7 @@ vec4 tri(vec3 p, vec3 w, float s) { return texture2D(uNoise, p.zy * s) * w.x + t
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 wp = vWPos;
 float viewDist = length(vViewPosition);
-float detailFade = 1.0 - smoothstep(60.0, 220.0, viewDist);
+float detailFade = 1.0 - smoothstep(35.0, 170.0, viewDist);
 vec3 gN = normalize(cross(dFdx(wp), dFdy(wp)));
 vec3 tw = pow(abs(gN), vec3(4.0)); tw /= (tw.x + tw.y + tw.z);
 float rockW = vMat.x, grassW = vMat.y, sandW = vMat.z, spW = vMat.w;
@@ -50,14 +51,21 @@ float ripple = sin(dot(wp.xz, vec2(0.9, 0.45)) * 3.2 + nB.r * 7.0);
 dh += sandW * (ripple * 0.1 + nB.g * 0.12);
 // colour detail
 vec3 c = diffuseColor.rgb;
-c *= mix(1.0, 0.72 + 0.55 * rT.g + 0.18 * strata, rockW);
-c *= mix(1.0, 1.0 - crack * 0.45, rockW * detailFade);
+c *= mix(1.0, 0.8 + 0.36 * rT.g + 0.1 * strata, rockW);
+c *= mix(1.0, 1.0 - crack * 0.25, rockW * detailFade);
 float tip = smoothstep(0.5, 0.8, nB.g * 0.7 + nC.g * 0.3);
 c = mix(c, c * mix(vec3(1.0), vec3(1.18, 1.12, 0.78), tip), grassW * 0.7);
-c *= mix(1.0, 0.82 + 0.3 * nB.r + 0.08 * nC.r, grassW);
+c *= mix(1.0, 0.86 + 0.24 * nB.r + 0.04 * nC.r * detailFade, grassW);
 c *= mix(1.0, 0.9 + 0.12 * nB.b + 0.05 * ripple, sandW);
-c *= 0.9 + 0.2 * nA.r;
-float wet = smoothstep(0.9, 0.15, wp.y + nB.r * 0.3) * step(-0.2, wp.y);
+c *= 0.92 + 0.16 * nA.r;
+// painterly macro variation: broad warm/cool hue drifts across meadows
+vec4 nM = texture2D(uNoise, wp.xz * 0.0045 + 0.3);
+c = mix(c, c * mix(vec3(0.84, 1.03, 1.0), vec3(1.14, 1.05, 0.74), smoothstep(0.25, 0.75, nM.g)), grassW * 0.6);
+// soft moss caps on the tops of rocky ledges
+float mossOK = (uBiome < 0.5 || (uBiome > 2.5 && uBiome < 3.5)) ? 1.0 : 0.0;
+float moss = mossOK * rockW * smoothstep(0.55, 0.85, gN.y + (nB.g - 0.5) * 0.45) * (1.0 - spW) * step(0.6, wp.y);
+c = mix(c, vec3(0.13, 0.27, 0.05) * (0.8 + 0.5 * nB.r), moss * 0.85);
+float wet = smoothstep(0.9, 0.15, wp.y + nB.r * 0.3) * smoothstep(-0.3, 0.05, wp.y);
 c *= mix(1.0, 0.68, wet * (1.0 - spW));
 // biome specials
 float glow = 0.0; vec3 glowCol = vec3(0.0); float rough = -1.0;
@@ -105,12 +113,12 @@ if (rough >= 0.0) roughnessFactor = rough;
   vec3 r1 = cross(dpdy, normal), r2 = cross(normal, dpdx);
   float det = dot(dpdx, r1);
   vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-  normal = normalize(abs(det) * normal - grad * 0.4 * detailFade);
+  normal = normalize(abs(det) * normal - grad * 0.26 * detailFade + normal * 1e-7);
 }
 `)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glowCol * glow;');
   };
-  m.customProgramCacheKey = () => 'terrain-v3' + (detail ? 'd' : '');
+  m.customProgramCacheKey = () => 'terrain-v4' + (detail ? 'd' : '');
   return m;
 }
 
@@ -156,16 +164,18 @@ interface IslandRT {
   collider: Collider | null;
   colliderLevel: number;
   lastUsed0: number;
+  skirtHi?: THREE.Mesh | null;
+  skirtHiPending?: boolean;
 }
 
 export class Terrain {
   islands: IslandRT[];
   group = new THREE.Group();
   heightTex: THREE.DataTexture;
-  readonly texSize = 2048;
+  readonly texSize = GFX.t >= 1 ? 4096 : 2048;
   levelsN: number[];
   constructor(public defs: IslandDef[], private pool: WorkerPool, private physics: Physics, mobile: boolean) {
-    this.levelsN = mobile ? [256, 112, 40] : [512, 176, 56];
+    this.levelsN = mobile ? [256, 112, 40] : GFX.t >= 2 ? [832, 256, 72] : [640, 192, 64];
     this.islands = defs.map(def => ({ def, mat: makeTerrainMaterial(def.biome), land: [null, null, null], level: -1, pending: new Set(), skirt: null, collider: null, colliderLevel: 9, lastUsed0: 0 }));
     const T = this.texSize;
     const hd = new Uint16Array(T * T).fill(THREE.DataUtils.toHalfFloat(-80));
@@ -243,6 +253,18 @@ export class Terrain {
       const d = Math.max(0, Math.hypot(cam.x - rt.def.cx, cam.z - rt.def.cz) - rt.def.bound);
       const want = d < 170 ? 0 : d < 950 ? 1 : 2;
       if (want === 0) rt.lastUsed0 = now;
+      // high-resolution reef / sea-floor skirt around islands we are close to
+      if (GFX.t >= 1 && want === 0 && !rt.skirtHi && !rt.skirtHiPending) {
+        rt.skirtHiPending = true;
+        this.pool.run({ job: 'skirt', idx: rt.def.idx, n: GFX.t >= 2 ? 288 : 208 }, 6).then(r => {
+          rt.skirtHiPending = false;
+          const m = new THREE.Mesh(gridGeometry(r), rt.mat); m.name = 'skirtHi-' + rt.def.idx; m.receiveShadow = true;
+          rt.skirtHi = m; this.group.add(m); if (rt.skirt) rt.skirt.visible = false;
+        });
+      }
+      if (rt.skirtHi && want !== 0 && now - rt.lastUsed0 > 30) {
+        this.group.remove(rt.skirtHi); rt.skirtHi.geometry.dispose(); rt.skirtHi = null; if (rt.skirt) rt.skirt.visible = true;
+      }
       if (rt.land[want]) this.setLevel(rt, want);
       else {
         this.buildLand(rt, want, want === 0 ? 8 : 6).then(() => {

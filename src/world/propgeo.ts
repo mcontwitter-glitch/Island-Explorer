@@ -5,12 +5,12 @@ import { Noise, mulberry32 } from '../core/noise';
 
 const N = new Noise(909);
 const ni = (g: THREE.BufferGeometry) => (g.index ? g.toNonIndexed() : g);
-type RGB = [number, number, number];
+export type RGB = [number, number, number];
 export const srgb = (h: string): RGB => { const c = new THREE.Color(h); return [c.r, c.g, c.b]; };
-const lerp3 = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+export const lerp3 = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
 /** normalise any geometry to non-indexed-free attributes: position, normal, color, sway */
-function prep(g: THREE.BufferGeometry, col: (p: THREE.Vector3, n: THREE.Vector3, i: number) => RGB, sway: (p: THREE.Vector3) => number = () => 0) {
+export function prep(g: THREE.BufferGeometry, col: (p: THREE.Vector3, n: THREE.Vector3, i: number) => RGB, sway: (p: THREE.Vector3) => number = () => 0) {
   if (g.index) g = ni(g);
   for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
   if (!g.attributes.normal) g.computeVertexNormals();
@@ -26,10 +26,10 @@ function prep(g: THREE.BufferGeometry, col: (p: THREE.Vector3, n: THREE.Vector3,
   g.setAttribute('sway', new THREE.BufferAttribute(S, 1));
   return g;
 }
-function merge(parts: THREE.BufferGeometry[]) { const g = mergeGeometries(parts, false)!; g.computeBoundingSphere(); return g; }
+export function merge(parts: THREE.BufferGeometry[]) { const g = mergeGeometries(parts, false)!; g.computeBoundingSphere(); return g; }
 
 /** noise-displaced blob (sphere) */
-function blob(r: number, detail: number, amp: number, freq: number, seed: number, squash = 1) {
+export function blob(r: number, detail: number, amp: number, freq: number, seed: number, squash = 1) {
   let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(r, detail);
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
   g = mergeVertices(g);
@@ -46,7 +46,7 @@ function blob(r: number, detail: number, amp: number, freq: number, seed: number
   g.setAttribute('disp', new THREE.BufferAttribute(D, 1));
   return g;
 }
-function withDisp(g: THREE.BufferGeometry) { const d = g.attributes.disp; const ng = ni(g); return { g: ng, d: ng.attributes.disp as THREE.BufferAttribute }; }
+export function withDisp(g: THREE.BufferGeometry) { const d = g.attributes.disp; const ng = ni(g); return { g: ng, d: ng.attributes.disp as THREE.BufferAttribute }; }
 
 function trunk(h: number, r0: number, r1: number, bend: number, seg = 8, hs = 6, seed = 1) {
   const g = new THREE.CylinderGeometry(r1, r0, h, seg, hs, true);
@@ -267,7 +267,7 @@ export function slimePodGeo() {
   const rnd = mulberry32(51);
   for (let i = 0; i < 4; i++) {
     const r = i === 0 ? 0.7 : 0.25 + rnd() * 0.3;
-    const raw = blob(r, 2, 0.12, 2, i, 0.8);
+    const raw = blob(r, 6, 0.12, 2, i, 0.8);
     const { g } = withDisp(raw);
     g.translate(i ? (rnd() - 0.5) * 1.4 : 0, r * 0.7, i ? (rnd() - 0.5) * 1.4 : 0);
     parts.push(prep(g, (p, n) => lerp3(srgb('#4fbf10'), srgb('#d4ff5a'), n.y * 0.5 + 0.5)));
@@ -276,11 +276,11 @@ export function slimePodGeo() {
 }
 
 export function mushroomGeo() {
-  const stem = new THREE.CylinderGeometry(0.12, 0.18, 0.9, 8); stem.translate(0, 0.45, 0);
-  const cap = new THREE.SphereGeometry(0.55, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 0.6, 1); cap.translate(0, 0.85, 0);
+  const stem = new THREE.CylinderGeometry(0.12, 0.18, 0.9, 20, 4); stem.translate(0, 0.45, 0);
+  const cap = new THREE.SphereGeometry(0.55, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 0.6, 1); cap.translate(0, 0.85, 0);
   return merge([prep(ni(stem), () => srgb('#efe8d8')), prep(ni(cap), (p) => {
-    const spot = N.n3(p.x * 6, p.y * 6, p.z * 6) > 0.35;
-    return spot ? srgb('#fff4e0') : srgb('#c03af0');
+    const s = N.n3(p.x * 6, p.y * 6, p.z * 6);
+    return lerp3(srgb('#9a24d0'), srgb('#fff4e0'), Math.min(1, Math.max(0, (s - 0.3) * 2.5)));
   })]);
 }
 
