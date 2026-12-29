@@ -59,6 +59,9 @@ export const waterUniforms = {
   uScatter: { value: new THREE.Color('#2aa898') },
   uUnderColor: { value: new THREE.Color('#0a4250') },
   uDetail: { value: 1.0 },
+  /** storm rebuild: layer 4 storm sea (GPU-only chop, crest foam), layer 6 rain rings */
+  uStorm: { value: 0 },
+  uRain: { value: 0 },
   uRefl: { value: null as THREE.Texture | null },
   uReflMat: { value: new THREE.Matrix4() },
   uHasRefl: { value: 0 },
@@ -67,7 +70,7 @@ export const waterUniforms = {
 const VERT = /* glsl */ `
 #include <common>
 #include <fog_pars_vertex>
-uniform float uTime; uniform vec2 uCamXZ;
+uniform float uTime; uniform vec2 uCamXZ; uniform float uStorm;
 varying vec3 vW; varying vec3 vN; varying float vCrest; varying float vDist;
 void main() {
   vec4 W[${WAVES.length}]; float A[${WAVES.length}];
@@ -88,6 +91,18 @@ void main() {
     tx += vec3(-W[i].x * W[i].x * wa * sf, W[i].x * wa * cf, -W[i].x * W[i].y * wa * sf);
     tz += vec3(-W[i].x * W[i].y * wa * sf, W[i].y * wa * cf, -W[i].y * W[i].y * wa * sf);
   }
+  if (uStorm > 0.0) {
+    // storm chop: short steep waves layered on top, visual only (boat physics keeps reading the Gerstner set above)
+    float cf = (1.0 - smoothstep(40.0, 320.0, dist)) * uStorm;
+    for (int j = 0; j < 3; j++) {
+      float fj = float(j); float an = 1.3 + fj * 2.1;
+      vec2 dir = vec2(cos(an), sin(an));
+      float k2 = 0.55 + fj * 0.45; float a2 = 0.16 / (1.0 + fj * 0.7) * cf;
+      float f2 = k2 * dot(dir, p.xz) - sqrt(9.8 * k2) * uTime + fj * 1.7;
+      d.y += a2 * sin(f2);
+      tx.y += dir.x * k2 * a2 * cos(f2); tz.y += dir.y * k2 * a2 * cos(f2);
+    }
+  }
   vec3 wp = p + d;
   vN = normalize(cross(tz, tx));
   vCrest = d.y / ${WAVE_AMP_SUM.toFixed(4)};
@@ -102,7 +117,7 @@ const FRAG = /* glsl */ `
 #include <fog_pars_fragment>
 uniform float uTime; uniform samplerCube uSky; uniform sampler2D uNormalMap; uniform sampler2D uNoise; uniform sampler2D uHeightTex;
 uniform sampler2D uRefl; uniform mat4 uReflMat; uniform float uHasRefl;
-uniform float uWorldHalf; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uScatter; uniform vec3 uUnderColor; uniform float uDetail;
+uniform float uWorldHalf; uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uDeep; uniform vec3 uShallow; uniform vec3 uScatter; uniform vec3 uUnderColor; uniform float uDetail; uniform float uStorm; uniform float uRain;
 varying vec3 vW; varying vec3 vN; varying float vCrest; varying float vDist;
 vec3 skyLookup(vec3 r) { r.y = max(r.y, 0.02); return textureCube(uSky, r).rgb; }
 void main() {
@@ -122,6 +137,24 @@ void main() {
     vec2 calmN = dn * 0.34 + fineR * 0.055 * (0.25 + 0.75 * fade);
     vec3 homeN = normalize(vec3(vN.x * 0.65 + calmN.x, vN.y, vN.z * 0.65 + calmN.y));
     N = normalize(mix(N, homeN, homeW));
+  }
+  if (uStorm > 0.0) {
+    // layered storm ripples: a fast short chop over a slower cross swell
+    vec2 n4 = texture2D(uNormalMap, uv * 0.31 + vec2(uTime * 0.05, -uTime * 0.04)).xy * 2.0 - 1.0;
+    vec2 n5 = texture2D(uNormalMap, mat2(0.6, 0.8, -0.8, 0.6) * uv * 0.07 - vec2(uTime * 0.03, uTime * 0.022)).xy * 2.0 - 1.0;
+    N = normalize(N + vec3(n4.x * 0.2 * fade + n5.x * 0.22, 0.0, n4.y * 0.2 * fade + n5.y * 0.22) * uStorm);
+  }
+  if (uRain > 0.0) {
+    // raindrop rings near the camera
+    float rf = (1.0 - smoothstep(8.0, 40.0, vDist)) * uRain;
+    for (int j = 0; j < 2; j++) {
+      vec2 rp = uv * (1.7 + float(j) * 0.9) + float(j) * 7.31; vec2 ci = floor(rp); vec2 cfr = fract(rp) - 0.5;
+      float hs = fract(sin(dot(ci, vec2(12.9898, 78.233))) * 43758.5453);
+      float ph = fract(uTime * (1.1 + 0.4 * float(j)) + hs);
+      vec2 dd = cfr - (vec2(fract(hs * 17.0), fract(hs * 31.0)) - 0.5) * 0.5; float rr = length(dd);
+      float ring = sin((rr - ph * 0.42) * 70.0) * smoothstep(0.07, 0.0, abs(rr - ph * 0.42)) * (1.0 - ph);
+      N = normalize(N + vec3(dd.x, 0.0, dd.y) / max(rr, 0.001) * ring * 0.4 * rf);
+    }
   }
   // depth from baked terrain height
   vec2 huv = (vW.xz + uWorldHalf) / (2.0 * uWorldHalf);
@@ -194,7 +227,14 @@ void main() {
   float crest = smoothstep(0.85, 1.05, vCrest + fnB * 0.2) * smoothstep(0.55, 0.8, fnC) * 0.3 * (1.0 - smoothstep(30.0, 160.0, vDist)) * smoothstep(9.0, 2.5, depth); // foam stays at the shoreline
   float foam = clamp(edge + band * 0.95 + crest, 0.0, 1.0);
   foam = mix(foam, clamp((edge * 0.65 + band * 0.45) * (0.35 + 0.65 * foamTex), 0.0, 1.0), homeW);
-  vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.65 + 0.45 * max(uSunDir.y, 0.0));
+  if (uStorm > 0.0) {
+    // whitecaps: foam on every steep crest out at sea, streaked by the wind; shallows keep their own shore foam
+    float streak = texture2D(uNoise, mat2(0.94, 0.34, -0.34, 0.94) * uv * vec2(0.03, 0.22) + vec2(uTime * 0.01, 0.0)).g;
+    float wc = smoothstep(0.18, 0.55, vCrest + fnB * 0.3 - 0.1) * smoothstep(0.3, 0.7, foamTex * 0.7 + fnC * 0.5 + streak * 0.3);
+    wc *= (1.0 - smoothstep(150.0, 900.0, vDist)) * smoothstep(1.5, 4.0, depth);
+    foam = max(foam, wc * 0.8 * uStorm);
+  }
+  vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.65 + 0.45 * max(uSunDir.y, 0.0)) * (1.0 - 0.35 * uStorm);
   col = mix(col, foamCol, foam * 0.9);
   // transparent at the waterline, opaque deep water
   // shallow turquoise: even thin water tints the sand below it
