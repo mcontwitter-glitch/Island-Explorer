@@ -24,7 +24,7 @@ const stats = await page.evaluate(() => {
 });
 // one frame's draw stats
 const frame = await page.evaluate(() => new Promise(res => { const r = window.__game.renderer; r.info.reset(); requestAnimationFrame(() => requestAnimationFrame(() => res({ calls: r.info.render.calls, triangles: r.info.render.triangles }))); }));
-await page.screenshot({ path: out + '.png' });
 fs.writeFileSync(out + '.json', JSON.stringify({ url, loadMs, pick, stats, frame, errors }, null, 1));
+await page.screenshot({ path: out + '.png', timeout: 240000 }).catch(e => console.log('screenshot failed', e.message.slice(0, 80)));
 console.log(JSON.stringify({ loadMs, pick, stats, frame, errors: errors.slice(0, 5) }));
 await browser.close();
