@@ -1,6 +1,6 @@
 // Storm rebuild, layers 2-6 (see core/layers.ts). Everything here is visual only: no colliders, physics or save data.
 import * as THREE from 'three';
-import { on } from '../core/layers';
+import { on, PHONE_LITE } from '../core/layers';
 import { A } from './assets';
 import { waterUniforms } from './water';
 import { GFX } from '../core/quality';
@@ -155,7 +155,7 @@ export class Storm {
   }
 
   private buildRain() {
-    const N = [1800, 5000, 8000][GFX.t];
+    const N = PHONE_LITE ? 900 : [1800, 5000, 8000][GFX.t];
     const P = new Float32Array(N * 2 * 3), E = new Float32Array(N * 2);
     for (let i = 0; i < N; i++) { const x = Math.random(), y = Math.random(), z = Math.random(); for (let e = 0; e < 2; e++) { P.set([x, y, z], (i * 2 + e) * 3); E[i * 2 + e] = e; } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('aEnd', new THREE.BufferAttribute(E, 1));

@@ -3,8 +3,15 @@ export type Quality = 'low' | 'high' | 'ultra';
 export const QUALITIES: Quality[] = ['low', 'high', 'ultra'];
 export const QUALITY_LABEL: Record<Quality, string> = { low: 'Low', high: 'High', ultra: 'Ultra' };
 export function readQuality(params: URLSearchParams, touch: boolean): Quality {
-  const q = (params.get('q') || localStorage.getItem('multisea-quality') || (touch ? 'low' : 'high')) as Quality;
+  let saved: string | null = null; try { saved = localStorage.getItem('multisea-quality'); } catch { /* ignore */ }
+  const q = (params.get('q') || saved || (touch ? 'low' : 'high')) as Quality;
   return QUALITIES.includes(q) ? q : 'high';
+}
+/** pick a quality directly: saves it, clears the context-loss safe mode, and reloads WITHOUT any ?q= in the URL
+ *  (a ?q= param must never trap later choices) */
+export function chooseQuality(q: Quality) {
+  try { localStorage.setItem('multisea-quality', q); localStorage.removeItem('multisea-safe'); } catch { /* ignore */ }
+  const u = new URL(location.href); u.searchParams.delete('q'); location.replace(u.toString());
 }
 /** numeric tier: 0 low, 1 high, 2 ultra */
 export const tier = (q: Quality) => QUALITIES.indexOf(q);
