@@ -6,7 +6,7 @@ import { N8AOPostPass } from 'n8ao';
 import type { Quality } from './quality';
 
 const GRADE_FRAG = /* glsl */ `
-uniform float uUnder; uniform float uSat; uniform float uContrast;
+uniform float uUnder; uniform float uSat; uniform float uContrast; uniform float uStorm;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   vec3 c = max(inputColor.rgb, 0.0);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -18,11 +18,20 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   c = pow(c / 0.2, vec3(uContrast)) * 0.2;
   float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
   c = mix(vec3(l2), c, uSat);
+  if (uStorm > 0.0) {
+    // storm grade: cool, slightly desaturated mids and shadows, warm light sources keep their colour, lifted blacks
+    float l3 = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    vec3 g = mix(vec3(l3), c, 0.72) * vec3(0.93, 0.99, 1.07);
+    float warm = clamp((c.r - c.b) * 3.0, 0.0, 1.0);
+    g = mix(g, c, warm * 0.75);
+    g = g * 0.96 + 0.006;
+    c = mix(c, g, uStorm);
+  }
   outputColor = vec4(max(c, 0.0), inputColor.a);
 }`;
 export class GradeEffect extends Effect {
   constructor() {
-    super('GradeEffect', GRADE_FRAG, { blendFunction: BlendFunction.NORMAL, uniforms: new Map<string, THREE.Uniform>([['uUnder', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.28)], ['uContrast', new THREE.Uniform(1.16)]]) });
+    super('GradeEffect', GRADE_FRAG, { blendFunction: BlendFunction.NORMAL, uniforms: new Map<string, THREE.Uniform>([['uUnder', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.28)], ['uContrast', new THREE.Uniform(1.16)], ['uStorm', new THREE.Uniform(0)]]) });
   }
   set under(v: number) { this.uniforms.get('uUnder')!.value = v; }
 }
@@ -70,6 +79,11 @@ export class Post {
       this.composer.addPass(new EffectPass(camera, ...effects.slice(2)));
     } else this.composer.addPass(new EffectPass(camera, ...effects));
     this.composer.addPass(new EffectPass(camera, new SMAAEffect()));
+  }
+  /** storm layer 6: soft bloom (lower threshold, wider) + storm colour grade */
+  setStorm() {
+    this.bloom.luminanceMaterial.threshold = 0.72; this.bloom.luminanceMaterial.smoothing = 0.45; this.bloom.intensity = 0.65;
+    this.grade.uniforms.get('uStorm')!.value = 1; this.grade.uniforms.get('uSat')!.value = 1.08; this.grade.uniforms.get('uContrast')!.value = 1.1;
   }
   setUnderwater(u: boolean) {
     if (u === this.underwater) return;
