@@ -11,6 +11,7 @@ import { RES, Resource } from '../game/content';
 import { A, fitted, addWind } from './assets';
 import { palmGeometry } from './palm';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import * as RP from './realprops';
 
 export const propUniforms = { uTime: { value: 0 } };
 
@@ -42,7 +43,8 @@ function swayMaterial(opts: THREE.MeshStandardMaterialParameters, swayAmp: numbe
   return m;
 }
 
-const CRYSTAL_COL: Record<string, string> = { Blue: '#4fb6ff', Purple: '#b15cff', Gold: '#ffc83a', Red: '#ff4a5a', Green: '#4dff8a' };
+// natural mineral body colours (absorption tint of the transmissive gem material): aquamarine, amethyst, citrine, rose quartz, green fluorite
+const CRYSTAL_COL: Record<string, string> = { Blue: '#a8cfe8', Purple: '#b493d8', Gold: '#ecd08c', Red: '#e6a6b0', Green: '#a8dcb4' };
 const GRASS_TINT: Record<Biome, string> = { Mountain: '#4f8a32', Frozen: '#c8d8e0', Desert: '#b8a45a', Slime: '#6abf22', Lava: '#5a5048', Diamond: '#86d0a4' };
 const ROCK_TINT: Record<Biome, string> = { Mountain: '#9a958e', Frozen: '#8a96a6', Desert: '#c8875a', Slime: '#7a8068', Lava: '#4a403a', Diamond: '#e4e0ee' };
 const BUSH_TINT: Record<Biome, string> = { Mountain: '#3f7a30', Frozen: '#5a7a6a', Desert: '#7a8a3a', Slime: '#5ab020', Lava: '#4a3a30', Diamond: '#d49ad0' };
@@ -68,9 +70,9 @@ const crystalM = () => cm('crystal', () => swayMaterial({ roughness: 0.08, metal
 const slimeM = () => cm('slime', () => swayMaterial({ roughness: 0.06, envMapIntensity: 1.4 }, 0.02, 'wind', 0.0));
 const obsidianM = () => cm('obsid', () => swayMaterial({ roughness: 0.06, metalness: 0.4, envMapIntensity: 2.5 }, 0));
 const grassM = () => cm('grass', () => swayMaterial({ roughness: 0.95, side: THREE.DoubleSide }, 0.22));
-const reefM = () => cm('reef', () => underwaterMaterial(swayMaterial({ roughness: 0.8, side: THREE.DoubleSide, color: '#b8b890' }, 0.35, 'water')));
-const kelpM = () => cm('kelp', () => underwaterMaterial(swayMaterial({ roughness: 0.55, side: THREE.DoubleSide, color: '#c8a050' }, 0.9, 'water', 0.0)));
-const coralM = () => cm('coral', () => underwaterMaterial(swayMaterial({ roughness: 0.85 }, 0.0, 'water', 0.0)));
+const reefM = () => cm('reef', () => RP.triDetail(underwaterMaterial(swayMaterial({ roughness: 0.8, side: THREE.DoubleSide, color: '#b8b890' }, 0.35, 'water')), 'coral', 2.4, 0.8));
+const kelpM = () => cm('kelp', () => underwaterMaterial(swayMaterial({ roughness: 0.55, side: THREE.DoubleSide, color: '#b8964e' }, 0.9, 'water', 0.35)));
+const coralM = () => cm('coral', () => RP.triDetail(underwaterMaterial(swayMaterial({ roughness: 0.85 }, 0.0, 'water', 0.0)), 'coral', 1.8, 1.0));
 const floatM = () => cm('float', () => swayMaterial({ roughness: 0.9 }, 0, 'bob'));
 
 const WOOD = (n: number, extra: Partial<Record<Resource, number>> = {}) => ({ give: { wood: n, ...extra }, time: 1.4, verb: 'Chop', label: 'tree' });
@@ -89,7 +91,7 @@ export const KINDS: Record<PropKind, KindDef> = {
   icespike: { geo: () => cg('ice', () => G.iceSpikeGeo()), mat: crystalM, far: 1200, shadow: true, harvest: { give: { ice: 2 }, time: 1.2, verb: 'Mine', label: 'ice spike' }, collide: { type: 'ball', r: 0.8 } },
   crystal: { geo: () => cg('crys', () => G.crystalGeo()), mat: crystalM, far: 1400, shadow: true, harvest: { give: { crystal: 2 }, time: 1.6, verb: 'Mine', label: 'crystal' }, collide: { type: 'ball', r: 0.5 }, tint: d => CRYSTAL_COL[d.crystal] || '#9ad' },
   slimepod: { geo: () => cg('pod', () => G.slimePodGeo()), mat: slimeM, far: 140, harvest: { give: { slime: 2 }, time: 0.8, verb: 'Scoop', label: 'slime pod' } },
-  mushroom: { geo: () => cg('mush', () => G.mushroomGeo()), mat: () => cm('mush', () => swayMaterial({ roughness: 0.7 }, 0.0, 'wind', 0.0)), far: 120, harvest: { give: { slime: 1, fiber: 1 }, time: 0.6, verb: 'Pick', label: 'glow mushroom' } },
+  mushroom: { geo: () => cg('mush', () => G.mushroomGeo()), mat: () => cm('mush', () => swayMaterial({ roughness: 0.7 }, 0.0, 'wind', 0.0)), far: 120, harvest: { give: { slime: 1, fiber: 1 }, time: 0.6, verb: 'Pick', label: 'wild mushrooms' } },
   bush: { geo: () => cg('bush', () => HD.shrubGeo(0)), lowGeo: () => cg('bushL', () => HD.shrubGeo(1)), mat: tree, cards: true, shadow: true, near: 45, far: 260, harvest: { give: { fiber: 2 }, time: 0.8, verb: 'Gather', label: 'bush' }, tint: d => BUSH_TINT[d.biome] },
   grass: { geo: () => cg('grass', () => HD.grassClumpGeo()), mat: grassM, far: [45, 60, 80][GFX.t], noReflect: true, tint: d => GRASS_TINT[d.biome] },
   flower: { geo: () => cg('flower', () => G.flowerGeo()), mat: foliage, far: 60, noReflect: true, tint: (_, r) => FLOWERS[Math.floor(r() * FLOWERS.length)] },
@@ -136,13 +138,14 @@ function applyPhotoreal() {
   const grassPatch = cg('pr-grass', () => {
     const parts: THREE.BufferGeometry[] = []; let sd = 5;
     const r = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < [6, 9, 12][GFX.t]; i++) {
       const v = gv[Math.floor(r() * gv.length)], g = v.geo.clone();
-      g.clearGroups(); const s = 1.6 + r() * 0.8; g.scale(s, s, s); g.rotateY(r() * 6.28); g.translate((r() - 0.5) * 1.2, 0, (r() - 0.5) * 1.2); parts.push(g);
+      g.clearGroups(); const s = 1.5 + r() * 1.0; g.scale(s, s * (0.85 + r() * 0.4), s); g.rotateY(r() * 6.28); g.translate((r() - 0.5) * 1.9, 0, (r() - 0.5) * 1.9); parts.push(g);
     }
     const out = mergeGeometries(parts, false)!; out.computeBoundingSphere(); return out;
   });
-  Object.assign(KINDS.grass, { geo: () => grassPatch, mat: () => gv[0].mats[0], far: [16, 26, 40][GFX.t], tint: (d: IslandDef, r: () => number) => ({ Mountain: '#ffffff', Frozen: '#e4ece8', Desert: '#f0e0b0', Slime: '#eaffc8', Lava: '#a09888', Diamond: '#f0fff4' } as Record<Biome, string>)[d.biome] ?? (r() > 2 ? '' : '#fff') });
+  for (const m of new Set(gv.flatMap(v => v.mats))) { const sm = m as THREE.MeshStandardMaterial; if (sm.color) sm.color.setRGB(1.3, 1.32, 1.12); }
+  Object.assign(KINDS.grass, { geo: () => grassPatch, mat: () => gv[0].mats[0], far: [18, 32, 48][GFX.t], tint: (d: IslandDef, r: () => number) => ({ Mountain: '#ffffff', Frozen: '#e4ece8', Desert: '#f0e0b0', Slime: '#eaffc8', Lava: '#a09888', Diamond: '#f0fff4' } as Record<Biome, string>)[d.biome] ?? (r() > 2 ? '' : '#fff') });
   const shrubs = A.variants.shrub, ferns = A.variants.fern;
   const bushGeo = cg('pr-bush', () => { const g = mergeGeometries([fitted(shrubs[0], 1.3), ...ferns.slice(0, 2).map((f, i) => { const x = fitted(f, 0.8); x.translate(i ? 0.6 : -0.5, 0, i ? -0.4 : 0.5); return x; })], true)!; g.computeBoundingSphere(); return g; });
   Object.assign(KINDS.bush, { geo: () => bushGeo, mat: () => [shrubs[0].mats[0], ferns[0].mats[0], ferns[1].mats[0]], lowGeo: undefined, cards: false, far: 90, tint: (d: IslandDef) => ({ Mountain: '#ffffff', Frozen: '#d8e4dc', Desert: '#e8e0b8', Slime: '#e8ffcc', Lava: '#8a8070', Diamond: '#f8e8ff' } as Record<Biome, string>)[d.biome] });
@@ -151,8 +154,14 @@ function applyPhotoreal() {
     Object.assign(KINDS.slimepod, { geo: mg('rock', 0, 1.4, true), mat: () => slimeRock });
   }
   Object.assign(KINDS.shell, { geo: mg('shell', 0, 0.28, true), mat: mm('shell', 0) });
+  // minerals & fungi: physically based (refractive quartz druses, glacial ice, wild mushrooms)
+  const crysMats = RP.crystalMaterials();
+  Object.assign(KINDS.crystal, { geo: () => cg('rp-crys', () => RP.crystalClusterGeo(0)), lowGeo: () => cg('rp-crysL', () => RP.crystalClusterGeo(1)), mat: () => crysMats, lowMat: () => crysMats, near: 40 });
+  const iceM = RP.iceMaterial();
+  Object.assign(KINDS.icespike, { geo: () => cg('rp-ice', () => RP.iceShardGeo(0)), lowGeo: () => cg('rp-iceL', () => RP.iceShardGeo(1)), mat: () => iceM, lowMat: () => iceM, near: 50 });
+  Object.assign(KINDS.mushroom, { geo: () => cg('rp-mush', () => RP.mushroomClusterGeo()), mat: () => cm('rp-mush', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide })) });
   // reef life: realistic, muted natural colours
-  CORALS.splice(0, CORALS.length, '#c9876a', '#b8705a', '#d6b48a', '#8a6a7a', '#a8a070', '#c8a090', '#9a8a6a');
+  CORALS.splice(0, CORALS.length, '#c4a684', '#a88866', '#cbb592', '#8f7a5e', '#a39a6c', '#b8907c', '#857356', '#9a7f86', '#c99a6e');
 }
 
 export interface HarvestNode { island: number; kind: PropKind; meshes: THREE.InstancedMesh[]; index: number; pos: THREE.Vector3; scale: number; respawnAt: number; matrix: THREE.Matrix4; collider: Collider | null }

@@ -98,7 +98,18 @@ float anti = smoothstep(0.3, 0.7, nA.g * 0.7 + nB.r * 0.3);
 float rockW = vMat.x, grassW = vMat.y, sandW = vMat.z, spW = vMat.w;
 // layers
 Smp R = triS(uLay.x, wp, gN, 0.16);
+{ // second, coarser rock projection + sedimentary strata so big cliffs don't read as smooth grey sheets
+  Smp R2 = triS(uLay.x, wp * 0.31 + 11.0, gN, 0.16);
+  R.c = mix(R.c, R2.c, 0.45); R.n = normalize(R.n + (R2.n - gN) * 0.8); R.h = max(R.h, R2.h * 0.9);
+  float strata = sin(wp.y * 2.3 + nA.g * 6.0 + nB.r * 1.5) * 0.5 + 0.5;
+  float streak = texture2D(uNoise, vec2(wp.x + wp.z, wp.y * 4.0) * 0.035).r;
+  R.c *= (0.82 + 0.26 * strata) * (0.8 + 0.4 * streak) * (0.55 + 0.6 * R.h);
+  R.n = normalize(gN + (R.n - gN) * 1.8);
+  R.c = mix(R.c, R.c * vec3(0.72, 0.7, 0.62), smoothstep(0.55, 0.8, nB.g) * 0.6); // weathering / lichen stains
+}
 Smp G = topS(uLay.y, wp.xz, 0.42, anti);
+// natural (less saturated, slightly olive) meadow colour
+G.c = mix(vec3(dot(G.c, vec3(0.3, 0.59, 0.11))), G.c, 0.72) * vec3(0.9, 0.93, 0.8);
 Smp S = topS(uLay.z, wp.xz, 0.33, anti);
 Smp X = topS(uLay.w, wp.xz, 0.3, anti);
 // wet sand band: from the swash line up ~0.9m, plus everything just under water
@@ -108,9 +119,11 @@ Smp W = topS(1.0, wp.xz, 0.33, anti);
 // forest-floor / moss breakup in meadows (Mountain/Slime/Diamond)
 float meadow = (uBiome < 0.5 || (uBiome > 2.5 && uBiome < 3.5) || uBiome > 4.5) ? 1.0 : 0.0;
 Smp F = topS(8.0, wp.xz, 0.37, anti);
+F.c = mix(vec3(dot(F.c, vec3(0.3, 0.59, 0.11))), F.c, 0.7) * vec3(0.92, 0.92, 0.84);
 float dirt = meadow * smoothstep(0.55, 0.8, nA.b * 0.8 + nB.g * 0.35);
 // moss on top of rocky ledges
 Smp M = topS(4.0, wp.xz, 0.28, anti);
+M.c = mix(vec3(dot(M.c, vec3(0.3, 0.59, 0.11))), M.c, 0.55) * vec3(0.8, 0.84, 0.66);
 float mossW = meadow * rockW * smoothstep(0.62, 0.9, gN.y + (nB.g - 0.5) * 0.3) * step(0.8, wp.y);
 // height-based blend
 float wr = rockW * (1.0 - mossW), wg = grassW * (1.0 - dirt), wf = grassW * dirt, ws = sandW * (1.0 - wet), ww = sandW * wet, wx = spW, wm = rockW * mossW;

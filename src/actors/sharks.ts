@@ -51,7 +51,8 @@ export async function loadSharkGeometry(base: string) {
 }
 
 function sharkMaterial(sp: number, body: THREE.Color, belly: THREE.Color, fin: THREE.Color, pat: number) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.0, envMapIntensity: 0.8 });
+  // shark skin is satin, not glossy: denticles scatter the highlight
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.0, envMapIntensity: 0.65 });
   const u = {
     uT: { value: Math.random() * 10 }, uAmp: { value: 1 }, uFreq: { value: 6 }, uJaw: { value: 0 },
     uBody: { value: body }, uBelly: { value: belly }, uFin: { value: fin }, uPat: { value: pat }, uSp: { value: sp },
@@ -152,7 +153,7 @@ float sharkDH = 0.0;
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 { vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
   float dhx = dFdx(sharkDH), dhy = dFdy(sharkDH); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
-  normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2) * 0.018 + normal * 1e-7); }`);
+  normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2) * 0.02 + normal * 1e-7); }`);
   })(m.onBeforeCompile);
   m.customProgramCacheKey = () => 'shark-v2';
   return underwaterMaterial(m);

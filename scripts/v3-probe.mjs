@@ -1,0 +1,18 @@
+import { chromium } from 'playwright';
+const browser = await chromium.launch({ executablePath: '/usr/bin/google-chrome', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+await page.addInitScript(() => { window.__noPointerLock = true; localStorage.removeItem('multisea-islands-save-v1'); });
+await page.goto('http://127.0.0.1:5181/?autostart&q=high', { waitUntil: 'load' });
+await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 300000 });
+const ev = (f, a) => page.evaluate(f, a);
+await ev(() => { document.getElementById('hud').hidden = true; const g = window.__game, d = g.debug.defs()[0]; g.debug.freeCam([d.cx + d.R * 1.5, d.R * 0.55 + 40, d.cz + d.R * 1.7], [d.cx, 4, d.cz]); });
+await page.waitForTimeout(8000);
+const info = await ev(() => { const g = window.__game; return g.scene.children.map(o => o.name + ':' + o.type + ':' + o.children.length); });
+console.log(info.join(' | '));
+const px = async (tag) => { const b = await page.screenshot({ clip: { x: 700, y: 385, width: 4, height: 4 }, timeout: 240000 }); console.log(tag, b.toString('base64').slice(-60)); await page.screenshot({ path: 'preview/probe-' + tag + '.png', timeout: 240000 }); };
+await px('all');
+await ev(() => { const g = window.__game; g.scene.traverse(o => { if (o.isMesh && o.material && !Array.isArray(o.material) && o.material.vertexColors && o.material.customProgramCacheKey && /terrain/.test(o.material.customProgramCacheKey())) { o.userData.k = 1; } }); let n = 0; g.scene.traverse(o => { if (o.userData.k) { n++; const m = o.material; o.material = new m.constructor({ color: 0xff00ff }); } }); window.__n = n; });
+console.log('terrain meshes', await ev(() => window.__n));
+await page.waitForTimeout(3000);
+await px('magenta');
+await browser.close();

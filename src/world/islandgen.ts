@@ -271,22 +271,22 @@ function rules(d: IslandDef): Rule[] {
   switch (d.biome) {
     case 'Mountain': return [...under, ...beach,
       L('pine', 7.5, 0.8, { forest: 0.08, hMin: 9, hMax: d.peak * 0.68, s0: 0.75, s1: 1.3 }), L('oak', 11, 0.55, { forest: -0.15, hMax: 30, s0: 0.8, s1: 1.3 }), L('palm', 10, 0.55, { hMin: 0.7, hMax: 7, s0: 0.85, s1: 1.2 }),
-      L('bush', 4.2, 0.4, { forest: -0.25 }), L('grass', 1.3, 0.85, { hMax: d.peak * 0.62 }), L('flower', 3, 0.3, { hMax: 25 }), L('crystal', 26, 0.55, { slopeMax: 0.6, s0: 0.8, s1: 1.6 })];
+      L('bush', 4.2, 0.4, { forest: -0.25 }), L('grass', 0.9, 0.85, { hMax: d.peak * 0.62 }), L('flower', 3, 0.3, { hMax: 25 }), L('crystal', 26, 0.55, { slopeMax: 0.6, s0: 0.8, s1: 1.6 })];
     case 'Frozen': return [...under, ...beach,
       L('snowpine', 7, 0.8, { forest: 0.0, s0: 0.75, s1: 1.35 }), L('icespike', 11, 0.45, { slopeMax: 0.5, s0: 0.7, s1: 1.6 }),
       L('crystal', 24, 0.5, { slopeMax: 0.6 }), L('bush', 12, 0.15)];
     case 'Desert': return [...under, ...beach,
       L('palm', 9, 0.6, { hMin: 0.6, hMax: 8, forest: -0.05, s0: 0.85, s1: 1.25 }), L('cactus', 10, 0.5, { hMin: 2, s0: 0.7, s1: 1.4 }),
-      L('grass', 3.2, 0.4, { hMin: 1.2 }), L('bush', 11, 0.3), L('crystal', 30, 0.45, { slopeMax: 0.7 }), L('boulder', 20, 0.4, { slopeMax: 0.6 })];
+      L('grass', 2.4, 0.4, { hMin: 1.2 }), L('bush', 11, 0.3), L('crystal', 30, 0.45, { slopeMax: 0.7 }), L('boulder', 20, 0.4, { slopeMax: 0.6 })];
     case 'Slime': return [...under, ...beach,
       L('slimetree', 8, 0.75, { forest: 0.0, s0: 0.75, s1: 1.4 }), L('palm', 11, 0.5, { hMin: 0.7, hMax: 6, s0: 0.85, s1: 1.2 }), L('slimepod', 9, 0.5), L('mushroom', 7, 0.35),
-      L('bush', 4.5, 0.4), L('grass', 1.3, 0.8), L('flower', 4, 0.25), L('crystal', 22, 0.55, { slopeMax: 0.6 })];
+      L('bush', 4.5, 0.4), L('grass', 0.9, 0.8), L('flower', 4, 0.25), L('crystal', 22, 0.55, { slopeMax: 0.6 })];
     case 'Lava': return [...under, ...beach,
       L('deadtree', 11, 0.55, { s0: 0.8, s1: 1.4 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
-      L('crystal', 18, 0.55, { slopeMax: 0.6 }), L('grass', 4, 0.2), L('boulder', 15, 0.35, { slopeMax: 0.7 })];
+      L('crystal', 18, 0.55, { slopeMax: 0.6 }), L('grass', 3, 0.2), L('boulder', 15, 0.35, { slopeMax: 0.7 })];
     case 'Diamond': return [...under, ...beach,
       L('crystaltree', 9, 0.65, { forest: 0.0, s0: 0.8, s1: 1.3 }), L('palm', 11, 0.5, { hMin: 0.7, hMax: 6, s0: 0.85, s1: 1.2 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }),
-      L('grass', 1.6, 0.6), L('flower', 3, 0.45), L('bush', 8, 0.3)];
+      L('grass', 1.1, 0.6), L('flower', 3, 0.45), L('bush', 8, 0.3)];
   }
 }
 
