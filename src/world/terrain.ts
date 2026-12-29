@@ -104,26 +104,31 @@ Smp R = triS(uLay.x, wp, gN, 0.16);
   float strata = sin(wp.y * 2.3 + nA.g * 6.0 + nB.r * 1.5) * 0.5 + 0.5;
   float streak = texture2D(uNoise, vec2(wp.x + wp.z, wp.y * 4.0) * 0.035).r;
   R.c *= (0.82 + 0.26 * strata) * (0.8 + 0.4 * streak) * (0.55 + 0.6 * R.h);
-  R.n = normalize(gN + (R.n - gN) * 1.8);
+  R.n = normalize(gN + (R.n - gN) * 2.3);
+  R.c *= 1.12;
   R.c = mix(R.c, R.c * vec3(0.72, 0.7, 0.62), smoothstep(0.55, 0.8, nB.g) * 0.6); // weathering / lichen stains
 }
 Smp G = topS(uLay.y, wp.xz, 0.42, anti);
+{ Smp G2 = topS(uLay.y, wp.xz, 1.6, anti); G.c = mix(G.c, G.c * (0.7 + 0.6 * G2.c / max(0.05, dot(G2.c, vec3(0.33)))), 0.35); G.n = normalize(G.n + (G2.n - vec3(0.0, 1.0, 0.0)) * 0.6); }
 // natural (less saturated, slightly olive) meadow colour
-G.c = mix(vec3(dot(G.c, vec3(0.3, 0.59, 0.11))), G.c, 0.72) * vec3(0.9, 0.93, 0.8);
+G.c = mix(vec3(dot(G.c, vec3(0.3, 0.59, 0.11))), G.c, 1.08) * vec3(1.06, 1.12, 0.92);
 Smp S = topS(uLay.z, wp.xz, 0.33, anti);
+{ Smp S2 = topS(uLay.z, wp.xz, 1.3, anti); S.c = mix(S.c, S2.c, 0.35); S.n = normalize(S.n + (S2.n - vec3(0.0, 1.0, 0.0)) * 0.7); }
+S.c = pow(S.c, vec3(0.85)) * vec3(1.32, 1.2, 0.98);
 Smp X = topS(uLay.w, wp.xz, 0.3, anti);
 // wet sand band: from the swash line up ~0.9m, plus everything just under water
 float wetN = nB.b * 0.35 + sin(dot(wp.xz, vec2(0.13, 0.07)) + uTime * 0.2) * 0.05;
 float wet = smoothstep(0.95 + wetN, 0.2, wp.y) * sandW;
 Smp W = topS(1.0, wp.xz, 0.33, anti);
+W.c = pow(W.c, vec3(0.9)) * vec3(1.15, 1.06, 0.9);
 // forest-floor / moss breakup in meadows (Mountain/Slime/Diamond)
 float meadow = (uBiome < 0.5 || (uBiome > 2.5 && uBiome < 3.5) || uBiome > 4.5) ? 1.0 : 0.0;
 Smp F = topS(8.0, wp.xz, 0.37, anti);
-F.c = mix(vec3(dot(F.c, vec3(0.3, 0.59, 0.11))), F.c, 0.7) * vec3(0.92, 0.92, 0.84);
+F.c = mix(vec3(dot(F.c, vec3(0.3, 0.59, 0.11))), F.c, 0.95) * vec3(1.05, 1.04, 0.92);
 float dirt = meadow * smoothstep(0.55, 0.8, nA.b * 0.8 + nB.g * 0.35);
 // moss on top of rocky ledges
 Smp M = topS(4.0, wp.xz, 0.28, anti);
-M.c = mix(vec3(dot(M.c, vec3(0.3, 0.59, 0.11))), M.c, 0.55) * vec3(0.8, 0.84, 0.66);
+M.c = mix(vec3(dot(M.c, vec3(0.3, 0.59, 0.11))), M.c, 0.8) * vec3(0.92, 1.0, 0.78);
 float mossW = meadow * rockW * smoothstep(0.62, 0.9, gN.y + (nB.g - 0.5) * 0.3) * step(0.8, wp.y);
 // height-based blend
 float wr = rockW * (1.0 - mossW), wg = grassW * (1.0 - dirt), wf = grassW * dirt, ws = sandW * (1.0 - wet), ww = sandW * wet, wx = spW, wm = rockW * mossW;
@@ -139,6 +144,16 @@ float tRough = (uRough[int(uLay.x)] * wr + uRough[int(uLay.y)] * (wg + wf) + uRo
 nW = normalize(nW + (gN - vec3(0.0, 1.0, 0.0)) * (1.0 - wr / wt));
 // macro brightness variation (aerial)
 c *= 0.88 + 0.24 * nA.r;
+{ // each island's own palette (vertex colour) blended in as a natural accent, mostly on vegetation / rock
+  vec3 vc = max(vColor.rgb, vec3(0.0)); float vl = max(dot(vc, vec3(0.3, 0.59, 0.11)), 0.03);
+  vec3 accent = clamp(vc / vl, 0.0, 2.2);
+  float aw = wp.y > 0.0 ? 0.2 * (1.0 - (ws + ww) / wt) + 0.06 : 0.0;
+  c *= mix(vec3(1.0), accent, aw);
+  // height-texture cavity shading so relief reads (crevices darker, ridges brighter)
+  float hh = (R.h * wr + G.h * wg + F.h * wf + S.h * ws + W.h * ww + X.h * wx + M.h * wm) / wt;
+  c *= 0.72 + 0.5 * hh;
+  c *= 1.08;
+}
 // biome specials
 float glow = 0.0; vec3 glowCol = vec3(0.0); float rough = -1.0;
 if (uBiome > 2.5 && uBiome < 3.5) { // slime pools: glossy, slowly flowing
@@ -163,6 +178,13 @@ if (uBiome > 4.5) { // diamond: quartz veins glint
 // underwater: caustics + absorption of the seabed colour
 if (wp.y < 0.0) {
   float depth = -wp.y;
+  { // wave ripples on bare sand: ridges along the shore-parallel direction, warped by noise
+    float rp = dot(wp.xz, normalize(vec2(0.8, 0.6))) * 2.6 + nB.r * 6.0 + nA.g * 3.0;
+    float rw = smoothstep(0.0, 1.0, depth) * (1.0 - smoothstep(6.0, 14.0, depth)) * (ws + ww) / wt;
+    vec3 rn = normalize(vec3(cos(rp) * 0.35 * rw, 1.0, 0.0));
+    nW = normalize(nW + vec3(rn.x * 0.8, 0.0, rn.x * 0.6));
+    c *= 1.0 + sin(rp) * 0.06 * rw;
+  }
   float ca = causticPattern(wp.xz * 0.45, uTime * 1.2);
   c *= vec3(0.82, 0.9, 0.92) * (1.0 + ca * 1.1 * exp(-depth * 0.09) * smoothstep(0.0, 0.6, depth));
 }
@@ -175,7 +197,7 @@ roughnessFactor = mix(roughnessFactor, 0.25, clamp(wetAll, 0.0, 1.0) * 0.8);
 `)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
-  float nf = 1.0 - smoothstep(120.0, 600.0, viewDist) * 0.6;
+  float nf = 1.0 - smoothstep(200.0, 900.0, viewDist) * 0.35;
   vec3 nmix = normalize(mix(gN, nW, nf));
   normal = normalize((viewMatrix * vec4(nmix, 0.0)).xyz);
 }

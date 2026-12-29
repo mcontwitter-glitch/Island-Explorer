@@ -211,7 +211,7 @@ export class Props {
           const o = offs[i];
           const x = arr[o], y = arr[o + 1], z = arr[o + 2], ry = arr[o + 3], sc = arr[o + 4];
           _q.setFromAxisAngle(_p.set(0, 1, 0), ry);
-          if (K.scaleY === 'kelp') { const h = Math.max(1.5, -y - 0.8 - rnd() * 2); _s.set(sc, h / 10, sc); }
+          if (K.scaleY === 'kelp') { const h = Math.max(2.5, Math.min(-y * 0.7, -y - 3.5 - rnd() * 2.5)); _s.set(sc, h / 10, sc); }
           else _s.set(sc, sc, sc);
           _m.compose(_p.set(x, kind === 'shell' ? y + 0.02 : y - (kind === 'rock' || kind === 'boulder' ? 0.25 * sc : 0.05), z), _q, _s);
           high.setMatrixAt(i, _m); low?.setMatrixAt(i, _m); lod2?.setMatrixAt(i, _m);

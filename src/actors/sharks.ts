@@ -5,7 +5,7 @@ import { underwaterMaterial } from '../world/env';
 import { IslandDef } from '../world/islandgen';
 import { mulberry32 } from '../core/noise';
 import { SHARK_NAMES } from '../game/content';
-import { pnTessellate } from './pn';
+import { buildSharkGeometry, SHARK_PIVOT } from './sharkgen';
 import { GFX } from '../core/quality';
 
 // --- gene palettes (ported from the shark engine)
@@ -28,40 +28,24 @@ interface MeshInfo { sp: number; sex: number; vOff: number; vCount: number; iOff
 const geos = new Map<string, THREE.BufferGeometry>();
 const geosHi = new Map<string, THREE.BufferGeometry>();
 /** smooth, dense close-up version of a shark mesh (built lazily, shared per species+sex) */
-function hiGeo(key: string) { let g = geosHi.get(key); if (!g) { g = pnTessellate(geos.get(key)!, GFX.t >= 2 ? 3 : 2); geosHi.set(key, g); } return g; }
-export async function loadSharkGeometry(base: string) {
-  const [meta, bin] = await Promise.all([fetch(base + 'assets/sharks/sharks.json').then(r => r.json()), fetch(base + 'assets/sharks/sharks.bin').then(r => r.arrayBuffer())]);
-  for (const m of meta.meshes as MeshInfo[]) {
-    const dv = new DataView(bin, m.vOff, m.vCount * 20);
-    const P = new Float32Array(m.vCount * 3), Nn = new Int8Array(m.vCount * 3), U = new Float32Array(m.vCount * 3);
-    for (let i = 0; i < m.vCount; i++) {
-      const o = i * 20;
-      P[i * 3] = dv.getFloat32(o, true); P[i * 3 + 1] = dv.getFloat32(o + 4, true); P[i * 3 + 2] = dv.getFloat32(o + 8, true);
-      Nn[i * 3] = dv.getInt8(o + 12); Nn[i * 3 + 1] = dv.getInt8(o + 13); Nn[i * 3 + 2] = dv.getInt8(o + 14);
-      U[i * 3] = dv.getUint16(o + 16, true) / 65535; U[i * 3 + 1] = dv.getUint16(o + 18, true) / 65535; U[i * 3 + 2] = dv.getUint8(o + 15);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-    g.setAttribute('normal', new THREE.BufferAttribute(Nn, 3, true));
-    g.setAttribute('aU', new THREE.BufferAttribute(U, 3));
-    g.setIndex(new THREE.BufferAttribute(new Uint16Array(bin, m.iOff, m.iCount), 1));
-    g.computeBoundingSphere();
-    geos.set(m.sp + '-' + m.sex, g);
-  }
+function hiGeo(key: string) { let g = geosHi.get(key); if (!g) { g = buildSharkGeometry(+key.split('-')[0], true); geosHi.set(key, g); } return g; }
+export async function loadSharkGeometry(_base: string) {
+  // original procedural anatomy (src/actors/sharkgen.ts); low LOD shared per species, hi LOD built lazily
+  for (let sp = 0; sp < 5; sp++) { const g = buildSharkGeometry(sp, false); geos.set(sp + '-0', g); geos.set(sp + '-1', g); }
 }
 
 function sharkMaterial(sp: number, body: THREE.Color, belly: THREE.Color, fin: THREE.Color, pat: number) {
   // shark skin is satin, not glossy: denticles scatter the highlight
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0.0, envMapIntensity: 0.65 });
   const u = {
-    uT: { value: Math.random() * 10 }, uAmp: { value: 1 }, uFreq: { value: 6 }, uJaw: { value: 0 },
+    uT: { value: Math.random() * 10 }, uAmp: { value: 1 }, uFreq: { value: 6 }, uJaw: { value: 0 }, uPivot: { value: SHARK_PIVOT[sp] },
     uBody: { value: body }, uBelly: { value: belly }, uFin: { value: fin }, uPat: { value: pat }, uSp: { value: sp },
   };
   (m as any).userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec3 aU; uniform float uT, uAmp, uFreq, uJaw; varying vec3 vSU; varying vec3 vSO;')
+      .replace('#include <common>', '#include <common>\nattribute vec3 aU; attribute float aJ; uniform float uT, uAmp, uFreq, uJaw; uniform vec2 uPivot; varying vec3 vSU; varying vec3 vSO; varying float vJ; varying float vNy;')
       .replace('#include <beginnormal_vertex>', `
 vec3 p0 = position; vec3 objectNormal = normal; float part = aU.z;
 float s = clamp((1.15 - p0.x) / 2.85, 0.0, 1.25);
@@ -77,14 +61,15 @@ if (part > 3.5 && part < 4.5) { float sp2 = clamp((abs(p0.z) - 0.12) / 0.75, 0.0
   float fl = sin(uT * uFreq * 0.5 + 0.9 - sp2 * 1.1); float k = fl * 0.30 * uAmp;
   p0.y += -sin(k) * abs(p0.z) - fl * 0.10 * sp2 * sp2 * uAmp; p0.x += sin(k) * abs(p0.z) * 0.25; }
 float jw = uJaw;
-if (jw > 0.0 && p0.x > 0.75 && (p0.y < -0.02 || (part > 6.5 && part < 7.5))) { float k = jw * 0.5; float px = p0.x - 0.75; float py = p0.y + 0.02;
-  p0.x = 0.75 + px * cos(k) + py * sin(k); p0.y = -0.02 - px * sin(k) + py * cos(k); p0.y -= jw * 0.05 * smoothstep(0.75, 1.2, p0.x); }
-vSU = aU; vSO = position;
+if (jw > 0.0 && aJ > 0.0) { float k = jw * 0.62 * aJ; float px = p0.x - uPivot.x, py = p0.y - uPivot.y;
+  p0.x = uPivot.x + px * cos(k) + py * sin(k); p0.y = uPivot.y - px * sin(k) + py * cos(k);
+  p0 -= normal * sin(3.14159 * aJ) * 0.07 * jw; }
+vSU = aU; vSO = position; vJ = aJ; vNy = normal.y;
 `)
       .replace('#include <begin_vertex>', 'vec3 transformed = p0;');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-uniform vec3 uBody, uBelly, uFin; uniform float uPat, uSp, uT; varying vec3 vSU; varying vec3 vSO;
+uniform vec3 uBody, uBelly, uFin; uniform float uPat, uSp, uT; varying vec3 vSU; varying vec3 vSO; varying float vJ; varying float vNy;
 float shh(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float snz(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(shh(i),shh(i+vec2(1,0)),f.x),mix(shh(i+vec2(0,1)),shh(i+vec2(1,1)),f.x),f.y);}
 float sfbm(vec2 p){return snz(p)*0.55+snz(p*2.1+5.2)*0.3+snz(p*4.3+1.7)*0.15;}
@@ -94,10 +79,12 @@ float spots(vec2 g,float r){vec2 id=floor(g);vec2 f=fract(g)-0.5;f+=vec2(shh(id)
 float sharkDH = 0.0;
 {
  float part = vSU.z, along = vSU.x, up = vSU.y;
- bool isFin = (part > 0.5 && part < 2.5) || part > 3.5;
+ bool isTooth = part > 7.5 && part < 8.5;
+ bool isFin = ((part > 0.5 && part < 2.5) || part > 3.5) && !isTooth && !(part > 5.5 && part < 6.5);
  bool isEye = part > 2.5 && part < 3.5; bool isCeph = part > 5.5 && part < 6.5; bool isMouth = part > 6.5 && part < 7.5;
  vec3 col = uBody; vec3 P = vSO;
- if (isEye) col = vec3(0.012, 0.013, 0.016);
+ if (isEye) { col = vec3(0.01, 0.012, 0.014); float ir = length(vSO.yz - vec2(0.0)) ; col += vec3(0.05, 0.06, 0.05) * smoothstep(0.6, 1.0, abs(vSO.y * 0.0) + 0.0); }
+ else if (isTooth) { col = mix(vec3(0.78, 0.72, 0.62), vec3(0.97, 0.95, 0.9), up); }
  else if (isMouth) {
    col = vec3(0.10, 0.05, 0.06);
    float tz = abs(fract(vSO.x * 42.0) - 0.5) * 2.0;
@@ -113,6 +100,8 @@ float sharkDH = 0.0;
      col = mix(col, vec3(0.86, 0.86, 0.82), pale * 0.55); col = mix(col, vec3(0.012, 0.012, 0.016), bt); }
    if (uSp > 2.5 && uSp < 3.5) { float sp = spots(vec2(s * 9.0, t * 7.0 + P.x * 3.0), 0.2); col = mix(col, vec3(0.9, 0.92, 0.86), sp * smoothstep(0.1, 0.5, t) * 0.85); }
    col *= 0.8 + 0.2 * smoothstep(1.0, 0.85, s);
+   float jag = 0.12 * sin(s * 23.0 + t * 9.0) + 0.08 * sfbm(vec2(s * 14.0, t * 11.0));
+   if (part > 3.5 && part < 4.5) col = mix(col, uBelly * 0.96, smoothstep(0.05, -0.25, vNy + jag) * (1.0 - smoothstep(0.75, 0.95, t) * 0.7));
  } else {
    float u = along;
    float bnd = 0.42 + 0.035 * sin(u * 16.0) + 0.02 * sin(u * 37.0 + 1.0);
@@ -142,6 +131,13 @@ float sharkDH = 0.0;
    sharkDH += (sfbm(vec2(vSO.x * 70.0, (vSO.y * 0.7 + vSO.z) * 26.0)) - 0.5) * 0.22 + (sfbm(vec2(vSO.x * 9.0, vSO.y * 6.0)) - 0.5) * 0.25;
    // countershading edge: slightly darker lateral line
    col *= 1.0 - 0.08 * smoothstep(0.03, 0.0, abs(up - 0.5 - 0.03 * sin(u * 20.0)));
+   // a few healed scars (pale, slightly pink rakes) on the flank
+   for (int sc = 0; sc < 3; sc++) { float fs = float(sc); vec2 c0 = vec2(0.66 - fs * 0.09, 0.62 - fs * 0.05);
+     vec2 d = vec2(u, up) - c0; float ln = abs(d.y + d.x * 1.6) ; float m = smoothstep(0.009, 0.002, ln) * smoothstep(0.05, 0.0, abs(d.x)) * step(0.5, fract(sin(fs * 17.0 + uSp) * 43.7) + 0.4);
+     col = mix(col, vec3(0.78, 0.66, 0.66), m * 0.7); }
+   // mouth lining: dark red gums and throat where the jaw seam opens
+   float cav = sin(3.14159 * clamp(vJ, 0.0, 1.0));
+   col = mix(col, mix(vec3(0.42, 0.1, 0.12), vec3(0.12, 0.02, 0.03), smoothstep(0.5, 1.0, cav)), smoothstep(0.08, 0.35, cav));
  }
  diffuseColor.rgb = col;
 }`);
@@ -149,13 +145,13 @@ float sharkDH = 0.0;
   m.onBeforeCompile = ((prev) => (sh: any, r: any) => {
     prev(sh, r);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vSU.z > 2.5 && vSU.z < 3.5) roughnessFactor = 0.05;\nif (vSU.z > 6.5 && vSU.z < 7.5) roughnessFactor = 0.25;')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nif (vSU.z > 2.5 && vSU.z < 3.5) roughnessFactor = 0.05;\nif (vSU.z > 6.5 && vSU.z < 7.5) roughnessFactor = 0.25;\nif (vSU.z > 7.5 && vSU.z < 8.5) roughnessFactor = 0.28;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 { vec3 dpx = dFdx(-vViewPosition), dpy = dFdy(-vViewPosition);
   float dhx = dFdx(sharkDH), dhy = dFdy(sharkDH); vec3 r1 = cross(dpy, normal), r2 = cross(normal, dpx); float det = dot(dpx, r1);
   normal = normalize(abs(det) * normal - sign(det) * (dhx * r1 + dhy * r2) * 0.02 + normal * 1e-7); }`);
   })(m.onBeforeCompile);
-  m.customProgramCacheKey = () => 'shark-v2';
+  m.customProgramCacheKey = () => 'shark-v3';
   return underwaterMaterial(m);
 }
 
@@ -275,7 +271,7 @@ export class Shark {
     this.pos.y += (desiredY - this.pos.y) * Math.min(1, dt * 0.8);
     // animate
     this.jaw = Math.max(0, this.jaw - dt * 2.2);
-    this.u.uJaw.value = this.jaw * 0.9 + (this.state === 'chase' && distP < 10 ? 0.25 : 0);
+    this.u.uJaw.value = this.jaw * 0.9 + (this.state === 'chase' && distP < 10 ? 0.25 : 0) + (sp === 3 ? 0.12 : 0.22);
     this.u.uAmp.value = this.state === 'chase' ? 1.35 : 1.0;
     this.u.uT.value += dt * (speed / SPECIES_SPEED[sp]) * (this.state === 'chase' ? 1.4 : 1);
     this.group.position.copy(this.pos);
@@ -318,4 +314,13 @@ export class SharkSchool {
     }
   }
   nearestDistance(p: THREE.Vector3) { let b = 1e9, who: Shark | null = null; for (const s of this.sharks) { const d = s.pos.distanceTo(p); if (d < b) { b = d; who = s; } } return { d: b, shark: who }; }
+}
+
+/** standalone shark for the turnaround viewer (shark-view.html): hi LOD, mouth slightly open */
+export function previewShark(sp: number, jaw = 0.35) {
+  const sh = new Shark(sp, 1, { cx: 0, cz: 0, R: 10, idx: 0 } as unknown as IslandDef, 7 + sp);
+  sh.setDetail(0); sh.mesh.visible = false;
+  if (sh.meshHi) sh.meshHi.scale.setScalar(1);
+  sh.u.uJaw.value = jaw; sh.u.uAmp.value = 0.0; (sh.mesh.material as THREE.Material).transparent = false;
+  return sh;
 }

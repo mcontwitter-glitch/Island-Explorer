@@ -114,7 +114,7 @@ export class Environment {
       const c = this.sun.shadow.camera; c.left = -70; c.right = 70; c.top = 70; c.bottom = -70; c.near = 1; c.far = 700;
       this.sun.shadow.bias = -0.00025; this.sun.shadow.normalBias = 0.35; this.sun.shadow.radius = 4; this.sun.shadow.blurSamples = 16;
     }
-    this.sun.color.set(0xfff1df); this.sun.intensity = 4.2;
+    this.sun.color.set(0xfff1df); this.sun.intensity = 4.8;
     this.hemi.intensity = 0.0;
     scene.add(this.sun, this.sun.target);
     scene.fog = this.fogAbove;
@@ -125,7 +125,7 @@ export class Environment {
     waterUniforms.uSky.value = this.cubeRT.texture;
     const pm = new THREE.PMREMGenerator(renderer);
     scene.environment = pm.fromEquirectangular(sky).texture;
-    scene.environmentIntensity = 1.0;
+    scene.environmentIntensity = 0.85;
     pm.dispose();
 
     // underwater god rays: soft additive light sheets hanging from the surface, slanted along the sun,
