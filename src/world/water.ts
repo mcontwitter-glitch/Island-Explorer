@@ -205,7 +205,7 @@ void main() {
     vec3 tropical = mix(vec3(0.025, 0.31, 0.25), vec3(0.008, 0.075, 0.115), smoothstep(0.0, 1.0, hd));
     tropical *= 0.78 + 0.22 * max(uSunDir.y, 0.0);
     tropical += vec3(0.015, 0.055, 0.045) * sss;
-    body = mix(body, tropical, homeW * 0.85);
+    body = mix(body, tropical, homeW * 0.85 * (1.0 - 0.65 * uStorm)); // storm: churned-up grey-green instead of the clear lagoon
     F = mix(F, 0.045 + 0.94 * pow(1.0 - NdV, 4.0), homeW);
   }
   vec3 col = mix(body, refl, F * 0.92);
@@ -230,7 +230,7 @@ void main() {
   if (uStorm > 0.0) {
     // whitecaps: foam on every steep crest out at sea, streaked by the wind; shallows keep their own shore foam
     float streak = texture2D(uNoise, mat2(0.94, 0.34, -0.34, 0.94) * uv * vec2(0.03, 0.22) + vec2(uTime * 0.01, 0.0)).g;
-    float wc = smoothstep(0.18, 0.55, vCrest + fnB * 0.3 - 0.1) * smoothstep(0.3, 0.7, foamTex * 0.7 + fnC * 0.5 + streak * 0.3);
+    float wc = smoothstep(0.02, 0.3, vCrest + fnB * 0.3 - 0.1) * smoothstep(0.35, 0.7, foamTex * 0.7 + fnC * 0.5 + streak * 0.3);
     wc *= (1.0 - smoothstep(150.0, 900.0, vDist)) * smoothstep(1.5, 4.0, depth);
     foam = max(foam, wc * 0.8 * uStorm);
   }
@@ -246,7 +246,7 @@ void main() {
     clearA = max(clearA, F * 0.97);
     clearA = clamp(clearA + foam * 0.8, 0.0, 1.0);
     clearA = mix(clearA, max(clearA, 0.97), smoothstep(10.0, 24.0, depth));
-    alpha = mix(alpha, clearA, homeW);
+    alpha = mix(alpha, clearA, homeW * (1.0 - 0.5 * uStorm)); // storm water is murkier
   }
   alpha *= smoothstep(0.0, 0.18, depth + 0.03);
   if (any(isnan(col)) || any(isinf(col))) col = uDeep;
