@@ -104,7 +104,7 @@ export function trailW(d: IslandDef, lx: number, lz: number): number {
   for (let i = 0; i < k; i++) {
     let da = a - ((i + 0.37 * (s % 7) / 7) / k * Math.PI * 2 + wob); da = Math.atan2(Math.sin(da), Math.cos(da));
     const lat = Math.abs(Math.sin(da)) * r * (Math.cos(da) > 0 ? 1 : 1e3);
-    w = Math.max(w, 1 - smoothstep(half * 0.6, half * 1.6, lat));
+    w = Math.max(w, 1 - smoothstep(half * 0.5, half * 3.2, lat)); // wide shoulders, so the corridor isn't a trench with cliff walls
   }
   return w;
 }
