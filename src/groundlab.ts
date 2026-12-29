@@ -18,9 +18,7 @@ const sun = new THREE.DirectionalLight(0xfff0dd, 3.2); sun.position.set(-7, 3.2,
 scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x6b5a44, 0.5));
 const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
 
-console.log('M before bake');
 const ground = new GroundSystem(renderer, { tier });
-console.log('M after bake');
 ground.uniforms.uGRadius.value = 400; ground.uniforms.uGOwn.value = 1.0;
 ground.prints.rect.z = 16; ground.prints.fadeTime = 1e9;
 
@@ -67,13 +65,8 @@ if (view === 'sheet') {
 }
 ground.prints.update(renderer, 0.016, 0, 0); ground.uniforms.uFp.value = ground.prints.texture;
 ground.uniforms.uGPlayer.value.set(0, 0, 0);
-console.log('M before frame');
 function frame() {
-  if (params.has('nodecay')) { ground.prints.update(renderer, 0, 0, 0); renderer.render(scene, cam); (window as any).__frames = ((window as any).__frames || 0) + 1; requestAnimationFrame(frame); return; }
-  if (params.has('nofp')) { renderer.render(scene, cam); (window as any).__frames = ((window as any).__frames || 0) + 1; requestAnimationFrame(frame); return; }
-  if (((window as any).__frames || 0) < 3) console.log('M frame', (window as any).__frames);
   ground.prints.update(renderer, 0.016, 0, 0); ground.uniforms.uFp.value = ground.prints.texture;
-  if (params.has('reset')) { console.log('RT', !!renderer.getRenderTarget()); renderer.setRenderTarget(null); }
   renderer.render(scene, cam);
   for (const l of labels) { const v = l.p.clone().project(cam); l.el.style.left = ((v.x * 0.5 + 0.5) * innerWidth) + 'px'; l.el.style.top = ((-v.y * 0.5 + 0.5) * innerHeight) + 'px'; }
   (window as any).__frames = ((window as any).__frames || 0) + 1;
