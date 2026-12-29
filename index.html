@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a4757" />
+  <title>MultiSea Islands — Lil Foot Survival</title>
+  <link rel="icon" href="./assets/nft/island-32.webp" />
+  <script type="module" crossorigin src="./assets/index-Bjg5CxS4.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-Dfr_KVBR.css">
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="loading">
+    <div class="logo">MULTISEA <span>ISLANDS</span></div>
+    <div class="sub">A Lil Foot open-ocean adventure · BIGFOOT404</div>
+    <div class="bar"><div id="loadbar"></div></div>
+    <div id="loadlabel">Charting the ocean…</div>
+    <button id="startbtn" hidden>▶ Play</button>
+  </div>
+  <div id="hud" hidden>
+    <div id="topleft">
+      <div class="stat"><span>❤️</span><div class="meter"><div id="hp"></div></div></div>
+      <div class="stat" id="o2row" hidden><span>🫧</span><div class="meter o2"><div id="o2"></div></div></div>
+      <div id="inv"></div>
+    </div>
+    <div id="compass"><div id="compassstrip"></div><div class="tick"></div></div>
+    <canvas id="minimap" width="190" height="190"></canvas>
+    <div id="where"></div>
+    <div id="prompt" hidden></div>
+    <div id="progress" hidden><div></div></div>
+    <div id="toast"></div>
+    <div id="danger" hidden>🦈 SHARK!</div>
+    <div id="card" hidden></div>
+    <div id="buildmenu" hidden></div>
+    <div id="buildhint" hidden></div>
+    <div id="help" hidden></div>
+    <div id="bigmap" hidden><canvas width="640" height="640"></canvas><div class="legend">M to close</div></div>
+    <div id="topright">
+      <button id="btnsound" title="Ambient ocean audio">🔇</button>
+      <button id="btnhelp" title="Controls">?</button>
+      <button id="btnquality" title="Graphics quality">HQ</button>
+    </div>
+    <div id="hit"></div>
+    <div id="joystick"><div id="joyknob"></div></div>
+    <div id="touchbtns">
+      <button data-touch="build">🔨</button>
+      <button data-touch="sprint">🏃</button>
+      <button data-touch="dive">⤓</button>
+      <button data-touch="jump">⤒</button>
+      <button data-touch="act" class="big">✋</button>
+      <button data-touch="rotate" class="small">⟳</button>
+    </div>
+  </div>
+</body>
+</html>
