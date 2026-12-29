@@ -8,7 +8,7 @@ import { Terrain, terrainUniforms } from '../world/terrain';
 import { Environment } from '../world/env';
 import { createOcean, waterUniforms, waterHeight, waterNormal } from '../world/water';
 import { Props, propUniforms, makeFall, KINDS, HarvestNode } from '../world/props';
-import { loadAssets, windUniforms } from '../world/assets';
+import { loadAssets, windUniforms, A } from '../world/assets';
 import { LilFoot, nameTag } from '../actors/lilfoot';
 import { loadSharkGeometry, SharkSchool } from '../actors/sharks';
 import { buildStructure, ghostify, StructureModel } from './structures';
@@ -21,6 +21,9 @@ import { Quality, QUALITIES, QUALITY_LABEL, GFX } from '../core/quality';
 import type { Post } from '../core/post';
 import { PlanarReflection, LAYER_NO_REFLECT } from '../world/reflection';
 import { GroundSystem } from '../world/ground';
+import { on } from '../core/layers';
+import { addScan, SCANS } from './structures';
+import { Storm, makeStormSky } from '../world/storm';
 
 const SAVE_KEY = 'multisea-islands-save-v1';
 type Mode = 'ground' | 'swim' | 'boat' | 'dead';
@@ -88,7 +91,7 @@ export class Game {
   /** planar sea reflection pass (High / Ultra) */
   renderReflections() {
     if (!this.reflection) return;
-    const ok = !this.env.underwater && this.reflection.render(this.renderer, this.scene, this.camera, [this.ocean, this.sharks.group, this.env.shafts, this.env.snow, this.weather], 0);
+    const ok = !this.env.underwater && this.reflection.render(this.renderer, this.scene, this.camera, [this.ocean, this.sharks.group, this.env.shafts, this.env.snow, this.weather, ...(this.storm?.noReflect ?? [])], 0);
     waterUniforms.uHasRefl.value = ok ? 1 : 0;
     if (ok) waterUniforms.uReflMat.value.copy(this.reflection.matrix);
   }
@@ -100,6 +103,7 @@ export class Game {
     terrainUniforms.uNoise.value = waterUniforms.uNoise.value = makeNoiseTexture(256);
     waterUniforms.uNormalMap.value = makeWaterNormals(256);
     this.pool = new WorkerPool(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)));
+    if (on(3)) A.sky = makeStormSky(); // layer 3: storm sky feeds the background, IBL and sea reflections
     this.env = new Environment(this.scene, this.renderer, this.mobile ? 1024 : 2048);
     this.ocean = createOcean(GFX.t);
     if (GFX.t >= 1) { this.reflection = new PlanarReflection(GFX.t >= 2 ? 0.5 : 0.33); waterUniforms.uRefl.value = this.reflection.rt.texture; }
@@ -133,6 +137,8 @@ export class Game {
     this.setupNPCs();
     this.prepareStartingView();
     this.setupWeather();
+    this.storm = new Storm(this.scene, this.groundAt, new Set(this.terrain.islands.map(r => r.mat)));
+    this.storm.addCampfire(this.campfire);
     this.hud.buildWorldMap(this.terrain.heightTex);
     this.load();
     this.physics.world.step();
@@ -248,6 +254,31 @@ export class Game {
     this.startingCamYaw = best;
     this.facing = best - Math.PI;
     this.props.clearStartingView(this.spawn, best, cabin);
+    if (on(1)) this.placeCampfire();
+  }
+
+  /** layer 1: a scanned stone fire pit beside the starting beach (layer 5 lights it); visual only, no collider */
+  campfire: THREE.Group | null = null;
+  storm: Storm | null = null;
+  private placeCampfire() {
+    const fx = -Math.sin(this.startingCamYaw), fz = -Math.cos(this.startingCamYaw); // the way Lil Foot faces at the start
+    const sx = Math.cos(this.startingCamYaw), sz = -Math.sin(this.startingCamYaw);
+    let pos: THREE.Vector3 | null = null;
+    for (const [f, s] of [[3.2, -2.1], [3.2, 2.1], [4.4, -2.6], [4.4, 2.6], [2.4, -2.8], [2.4, 2.8], [5.5, 0]]) {
+      const x = this.spawn.x + fx * f + sx * s, z = this.spawn.z + fz * f + sz * s, h = this.groundAt(x, z);
+      if (h < 0.35) continue;
+      if (this.homeCabin && Math.hypot(x - this.homeCabin.x, z - this.homeCabin.z) < 4.2) continue;
+      // keep it fairly level
+      const sl = Math.abs(this.groundAt(x + 0.8, z) - this.groundAt(x - 0.8, z)) + Math.abs(this.groundAt(x, z + 0.8) - this.groundAt(x, z - 0.8));
+      if (sl > 0.9) continue;
+      pos = new THREE.Vector3(x, h, z); break;
+    }
+    if (!pos) return;
+    const g = new THREE.Group(); g.name = 'campfire'; g.position.copy(pos);
+    addScan(g, 'stone_fire_pit', 1.3, 0, -0.08, 0, 0.3, true);
+    addScan(g, 'dry_branches_medium_01', 0.75, 0, 0.02, 0, 1.2, true);
+    addScan(g, 'tree_stump_01', 0.75, 1.35, -0.1, 0.5, 2.0, true);
+    this.campfire = g; this.scene.add(g);
   }
 
   private setupWeather() {
@@ -413,6 +444,7 @@ export class Game {
     else this.updateCamera(dt, pp);
     const camSurf = waterHeight(this.camera.position.x, this.camera.position.z, t);
     this.env.update(this.camera, pp, camSurf, t);
+    this.storm?.update(dt, t, this.camera, pp, this.env.underwater, this.env, this.scene, SCANS);
     this.audio.underwater(this.env.underwater);
     if (this.post) {
       this.post.setUnderwater(this.env.underwater);

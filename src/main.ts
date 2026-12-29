@@ -4,6 +4,7 @@ import { readQuality, setGfx } from './core/quality';
 import { installAtmosphere } from './core/fog';
 import { sunDirection } from './world/env';
 import { Post } from './core/post';
+import { on } from './core/layers';
 import { Game } from './game/game';
 
 installAtmosphere(sunDirection());
@@ -19,7 +20,10 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: !usePost, powerPre
 renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'ultra' ? 2 : quality === 'high' ? 1.25 : 1));
 renderer.setSize(innerWidth, innerHeight, false);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = quality === 'low' ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+// PCFSoftShadowMap was removed in three r18x: it is swapped for PCF on the first shadow render, after the async shader
+// warm-up has already compiled every lit program for the old type, and the mismatched samplers then make those draws fail
+// (GL_INVALID_OPERATION: terrain, trees and characters vanished at High/Ultra). Use PCF everywhere.
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.toneMapping = usePost ? THREE.NoToneMapping : THREE.AgXToneMapping;
 renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -52,7 +56,7 @@ let frames = 0, fpsT = performance.now(), fps = 0;
 (window as any).__fps = () => fps;
 async function boot() {
   await game.init(setProgress);
-  if (usePost) { post = new Post(renderer, game.scene, game.camera, quality); game.post = post; }
+  if (usePost) { post = new Post(renderer, game.scene, game.camera, quality); game.post = post; if (on(6)) post.setStorm(); }
   resize();
   // warm up shaders before showing the world; async (parallel compile where supported) so the page doesn't freeze
   setProgress(0.97, 'Preparing shaders…');

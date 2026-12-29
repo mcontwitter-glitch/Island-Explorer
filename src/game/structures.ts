@@ -10,12 +10,14 @@ import { pbrMaterial, A, fitted } from '../world/assets';
 import { on } from '../core/layers';
 
 /** layer 1: place a CC0 scanned prop (Poly Haven) inside a structure group; purely visual, colliders unchanged */
+/** every placed scan, so the storm budget can hide them with distance (they are 2-8k triangles each) */
+export const SCANS: THREE.Mesh[] = [];
 export function addScan(g: THREE.Object3D, name: string, size: number, x: number, y: number, z: number, ry = 0, byWidth = false, rx = 0, rz = 0) {
   const lod = A.models[name]?.[0]; if (!lod) return null;
   const geo = fitted(lod, size, byWidth);
   const m = new THREE.Mesh(geo, lod.mats); m.name = 'scan-' + name;
   m.position.set(x, y, z); m.rotation.set(rx, ry, rz, 'YXZ'); m.castShadow = true; m.receiveShadow = true;
-  g.add(m); return m;
+  g.add(m); SCANS.push(m); return m;
 }
 
 function canvasTex(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void, repeat = 1) {
