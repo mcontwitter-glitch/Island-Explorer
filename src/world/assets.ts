@@ -118,7 +118,7 @@ async function decodeImage(url: string, size: number): Promise<Uint8ClampedArray
 }
 async function texArray(base: string, suffix: string, size: number, srgb: boolean) {
   const data = new Uint8Array(size * size * 4 * TLAYERS.length);
-  await Promise.all(TLAYERS.map(async (l, i) => data.set(await decodeImage(`${base}assets/tex/${l}_${suffix}.webp`, size), i * size * size * 4)));
+  await Promise.all(TLAYERS.map(async (l, i) => data.set(await decodeImage(`${assetDir(base)}tex/${l}_${suffix}.webp`, size), i * size * size * 4)));
   const t = new THREE.DataArrayTexture(data, size, size, TLAYERS.length);
   t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -129,14 +129,22 @@ async function texArray(base: string, suffix: string, size: number, srgb: boolea
   return t;
 }
 
+/** Phones (Low) load the light asset set in assets/m/ (512 px textures, no full-res LOD0, small sky); see scripts/assets/make-mobile.mjs */
+export function assetDir(base: string) { return base + (GFX.t === 0 ? 'assets/m/' : 'assets/'); }
+
 export async function loadAssets(base: string, renderer: THREE.WebGLRenderer, progress: (f: number) => void) {
   A.renderer = renderer;
+  const AD = assetDir(base);
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const tl = new THREE.TextureLoader();
   let done = 0; const total = MODEL_FILES.length + VARIANT_FILES.length + PBR.length + 4;
-  const tick = () => progress(++done / total);
+  // real progress: finished files plus the downloaded fraction of the ones in flight
+  const partial = new Map<string, number>();
+  const emit = () => { let s = done; for (const v of partial.values()) s += v; progress(Math.min(1, s / total)); };
+  const onp = (id: string) => (e: ProgressEvent) => { if (e.total) { partial.set(id, Math.min(0.95, e.loaded / e.total)); emit(); } };
+  const tick = (id?: string) => { if (id) partial.delete(id); done++; emit(); };
   const jobs: Promise<unknown>[] = [];
-  jobs.push(new HDRLoader().setDataType(THREE.HalfFloatType).loadAsync(base + 'assets/hdri/sky_2k.hdr').then(tex => {
+  jobs.push(new HDRLoader().setDataType(THREE.HalfFloatType).loadAsync(AD + 'hdri/sky_2k.hdr', onp('sky')).then(tex => {
     // find the sun and clamp it out of the IBL (the directional light provides it)
     const d = tex.image.data as Uint16Array, W = tex.image.width, H = tex.image.height;
     let best = 0, bi = 0;
@@ -148,17 +156,17 @@ export async function loadAssets(base: string, renderer: THREE.WebGLRenderer, pr
     const CL = 22;
     for (let i = 0; i < W * H * 4; i++) if ((i & 3) !== 3) { const x = hf(d[i]); if (x > CL) d[i] = th(CL); }
     tex.mapping = THREE.EquirectangularReflectionMapping; tex.needsUpdate = true;
-    A.sky = tex; tick();
+    A.sky = tex; tick('sky');
   }));
-  for (const name of MODEL_FILES) jobs.push(loader.loadAsync(`${base}assets/models/${name}.glb`).then(g => { A.models[name] = g.scenes.map(s => mergeScene(s)); tick(); }, e => { console.warn('asset missing', name, e?.message); tick(); }));
-  for (const name of VARIANT_FILES) jobs.push(loader.loadAsync(`${base}assets/models/${name}.glb`).then(g => {
+  for (const name of MODEL_FILES) jobs.push(loader.loadAsync(`${AD}models/${name}.glb`, onp(name)).then(g => { A.models[name] = g.scenes.map(s => mergeScene(s)); tick(name); }, e => { console.warn('asset missing', name, e?.message); tick(name); }));
+  for (const name of VARIANT_FILES) jobs.push(loader.loadAsync(`${AD}models/${name}.glb`, onp(name)).then(g => {
     const vs: Variant[] = [];
     g.scene.updateMatrixWorld(true);
     for (const c of [...g.scene.children]) { const v = mergeScene(c); vs.push(v); }
-    A.variants[name] = vs; tick();
+    A.variants[name] = vs; tick(name);
   }));
-  jobs.push(loader.loadAsync(base + 'assets/lilfoot/king_lil_foot.glb').then(g => { A.lilfoot = g; tick(); }));
-  for (const p of PBR) jobs.push(Promise.all(['diff', 'nor', 'arm'].map(s => tl.loadAsync(`${base}assets/tex/${p}_${s}.webp`))).then(([map, normalMap, arm]) => {
+  jobs.push(loader.loadAsync(AD + 'lilfoot/king_lil_foot.glb', onp('lilfoot')).then(g => { A.lilfoot = g; tick('lilfoot'); }));
+  for (const p of PBR) jobs.push(Promise.all(['diff', 'nor', 'arm'].map(s => tl.loadAsync(`${AD}tex/${p}_${s}.webp`))).then(([map, normalMap, arm]) => {
     map.colorSpace = THREE.SRGBColorSpace;
     for (const t of [map, normalMap, arm]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
     A.pbr[p] = { map, normalMap, arm }; tick();

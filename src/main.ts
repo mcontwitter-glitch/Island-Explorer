@@ -38,16 +38,31 @@ function resize() {
 window.addEventListener('resize', resize);
 
 const bar = document.getElementById('loadbar')!, label = document.getElementById('loadlabel')!;
+// progress only moves forward (no jumps back between phases)
+let shown = 0;
+const setProgress = (f: number, s: string) => { shown = Math.max(shown, f); bar.style.width = (shown * 100).toFixed(1) + '%'; label.textContent = s; };
+// WebGL context loss (common on phones when backgrounded or low on memory): pause and offer a clean reload
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  let o = document.getElementById('ctxlost');
+  if (!o) { o = document.createElement('div'); o.id = 'ctxlost'; o.innerHTML = '<div>Graphics paused by the device</div><button>↻ Resume</button>'; document.body.appendChild(o); o.querySelector('button')!.addEventListener('click', () => location.reload()); }
+}, false);
+canvas.addEventListener('webglcontextrestored', () => location.reload(), false);
 let frames = 0, fpsT = performance.now(), fps = 0;
 (window as any).__fps = () => fps;
 async function boot() {
-  await game.init((f, s) => { bar.style.width = (f * 100).toFixed(0) + '%'; label.textContent = s; });
+  await game.init(setProgress);
   if (usePost) { post = new Post(renderer, game.scene, game.camera, quality); game.post = post; }
   resize();
-  // warm up shaders before showing the world
-  renderer.compile(game.scene, game.camera);
+  // warm up shaders before showing the world; async (parallel compile where supported) so the page doesn't freeze
+  setProgress(0.97, 'Preparing shaders…');
+  await new Promise(r => setTimeout(r, 0));
+  try { await renderer.compileAsync(game.scene, game.camera); } catch { renderer.compile(game.scene, game.camera); }
+  setProgress(1, 'Ready');
   const start = () => {
-    document.getElementById('loading')!.remove();
+    // render the first frame behind the loading screen, then fade it out (no flash of half-built scenery)
+    game.update(0); game.renderReflections(); if (post) post.render(0); else renderer.render(game.scene, game.camera);
+    const ld = document.getElementById('loading')!; ld.classList.add('fade'); setTimeout(() => ld.remove(), 450);
     document.getElementById('hud')!.hidden = false;
     let last = performance.now();
     const loop = (now: number) => {
@@ -64,7 +79,7 @@ async function boot() {
   };
   if (params.has('autostart')) start();
   else {
-    const b = document.getElementById('startbtn')!; b.hidden = false; label.textContent = 'Ready — click to play';
+    const b = document.getElementById('startbtn')!; b.hidden = false; label.textContent = touch ? 'Ready — tap to play' : 'Ready — click to play';
     b.addEventListener('click', start, { once: true });
   }
 }

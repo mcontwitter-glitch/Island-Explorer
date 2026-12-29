@@ -1,13 +1,15 @@
-import RAPIER from '@dimforge/rapier3d-compat';
+import type RAPIER from '@dimforge/rapier3d-compat';
 
 export type R = typeof RAPIER;
 export class Physics {
   R!: R;
   world!: RAPIER.World;
   async init() {
-    await RAPIER.init();
-    this.R = RAPIER;
-    this.world = new RAPIER.World({ x: 0, y: -20, z: 0 });
+    // own chunk (the wasm is ~4 MB of base64), fetched in parallel with the assets instead of blocking the main bundle
+    const mod = (await import('@dimforge/rapier3d-compat')).default;
+    await mod.init();
+    this.R = mod;
+    this.world = new mod.World({ x: 0, y: -20, z: 0 });
     this.world.timestep = 1 / 60;
   }
   /** Heightfield from a row-major (z rows, x cols) grid of (n+1)^2 heights spanning size x size, centred at cx,cz */

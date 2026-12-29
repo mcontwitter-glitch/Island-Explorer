@@ -95,7 +95,7 @@ export class Game {
 
   async init(progress: (f: number, s: string) => void) {
     progress(0.02, 'Loading photoreal assets…');
-    await Promise.all([this.physics.init(), loadAssets(this.base, this.renderer, f => progress(0.02 + f * 0.04, 'Loading photoreal assets…'))]);
+    await Promise.all([this.physics.init(), loadAssets(this.base, this.renderer, f => progress(0.02 + f * 0.5, 'Loading photoreal assets…'))]);
     terrainUniforms.uNoise.value = waterUniforms.uNoise.value = makeNoiseTexture(256);
     waterUniforms.uNormalMap.value = makeWaterNormals(256);
     this.pool = new WorkerPool(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)));
@@ -103,7 +103,7 @@ export class Game {
     this.ocean = createOcean(GFX.t);
     if (GFX.t >= 1) { this.reflection = new PlanarReflection(GFX.t >= 2 ? 0.5 : 0.33); waterUniforms.uRefl.value = this.reflection.rt.texture; }
     this.scene.add(this.ocean);
-    progress(0.06, 'Raising the islands…');
+    progress(0.53, 'Raising the islands…');
     this.terrain = new Terrain(this.defs, this.pool, this.physics, this.mobile);
     // close-up ground (procedural surfaces, parallax relief, footprints) around the player; ?ground=0 turns it off
     if (new URLSearchParams(location.search).get('ground') !== '0') {
@@ -116,7 +116,7 @@ export class Game {
       this.props.build(d, r.props);
       if (r.fall) this.scene.add(makeFall(d, r.fall, (x, z) => islandHeight(d, x, z)));
     }));
-    await this.terrain.init((f, s) => progress(0.06 + f * 0.7, s));
+    await this.terrain.init((f, s) => progress(0.53 + f * 0.25, s));
     this.scene.add(this.terrain.group);
     waterUniforms.uHeightTex.value = this.terrain.heightTex;
     waterUniforms.uWorldHalf.value = WORLD_HALF;

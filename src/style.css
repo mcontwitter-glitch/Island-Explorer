@@ -71,3 +71,35 @@ body.touch #where { top: 190px; width: 130px; }
 body.touch #compass { width: 40vw; }
 body.touch #buildmenu { bottom: 190px; }
 @media (max-width: 700px) { .meter { width: 120px; } #inv { max-width: 200px; } }
+
+/* loading screen fade + context-loss overlay */
+#loading { transition: opacity 0.4s ease; }
+#loading.fade { opacity: 0; pointer-events: none; }
+#loadbar { transition: width 0.25s ease-out; }
+#ctxlost { position: fixed; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; background: rgba(3,26,34,0.92); font-weight: 700; }
+#ctxlost button { padding: 12px 26px; border-radius: 24px; border: 0; font-size: 18px; font-weight: 800; background: linear-gradient(90deg, #2fd0b8, #9cf02a); color: #062a35; }
+/* phones */
+body.touch #prompt kbd { display: none; }
+body.touch #topright button { width: 40px; height: 40px; font-size: 14px; }
+body.touch #btnquality { width: auto !important; padding: 0 8px; font-size: 12px !important; white-space: nowrap; }
+body.touch #topleft, body.touch #topright { top: max(10px, env(safe-area-inset-top)); }
+@media (orientation: portrait) and (max-width: 700px) {
+  #loading .sub { font-size: 13px; padding: 0 16px; text-align: center; }
+  body.touch #compass { top: calc(max(10px, env(safe-area-inset-top)) + 50px); left: 14px; transform: none; width: calc(100vw - 150px); }
+  body.touch #minimap { top: calc(max(10px, env(safe-area-inset-top)) + 50px); width: 108px; height: 108px; }
+  body.touch #where { top: calc(max(10px, env(safe-area-inset-top)) + 164px); width: 108px; font-size: 12px; }
+  body.touch #joystick { left: 22px; bottom: calc(40px + env(safe-area-inset-bottom)); width: 124px; height: 124px; }
+  body.touch #touchbtns { right: 12px; bottom: calc(18px + env(safe-area-inset-bottom)); grid-template-columns: repeat(3, 56px); gap: 8px; }
+  body.touch #touchbtns button { width: 56px; height: 56px; font-size: 21px; }
+  body.touch #prompt { bottom: calc(220px + env(safe-area-inset-bottom)); font-size: 14px; max-width: 90vw; white-space: normal; text-align: center; }
+  .meter { width: 110px; }
+  body.touch #compassstrip span.isl { display: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  body.touch #minimap { width: 104px; height: 104px; top: 58px; }
+  body.touch #where { top: 166px; width: 104px; font-size: 12px; }
+  body.touch #joystick { width: 120px; height: 120px; bottom: 30px; }
+  body.touch #touchbtns { grid-template-columns: repeat(3, 52px); gap: 8px; bottom: 14px; }
+  body.touch #touchbtns button { width: 52px; height: 52px; font-size: 20px; }
+  body.touch #prompt { bottom: 150px; }
+}

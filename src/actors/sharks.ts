@@ -1,3 +1,4 @@
+import { assetDir } from '../world/assets';
 // MultiSea sharks: the real on-chain shark anatomy (5 species, male/female) exported from the
 // MultiSea shark engine, animated with the same swim wave, coloured from gene-style palettes.
 import * as THREE from 'three';
@@ -34,7 +35,7 @@ function bakeGeo(mesh: THREE.Mesh) {
 async function loadRealShark(base: string) {
   try {
     const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-    const [hi, lo] = await Promise.all(['gw_hi', 'gw_lo'].map(n => ld.loadAsync(base + 'assets/sharks/' + n + '.glb')));
+    const [hi, lo] = await Promise.all(['gw_hi', 'gw_lo'].map(n => ld.loadAsync(assetDir(base) + 'sharks/' + n + '.glb')));
     const first = (g: { scene: THREE.Object3D }) => { let m: THREE.Mesh | null = null; g.scene.traverse(o => { if (!m && (o as THREE.Mesh).isMesh) m = o as THREE.Mesh; }); return m! as THREE.Mesh; };
     const mh = first(hi), ml = first(lo);
     realGeo.hi = bakeGeo(mh); realGeo.lo = bakeGeo(ml); realGeo.src = mh.material as THREE.MeshStandardMaterial;
