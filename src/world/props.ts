@@ -112,7 +112,7 @@ function applyPhotoreal() {
   const lodOf = (n: string, l: number) => { const m = A.models[n]; return m[Math.min(l, m.length - 1)]; };
   const mg = (n: string, l: number, h: number, byW = false) => () => cg(`pr-${n}-${l}-${h}`, () => fitted(lodOf(n, l), h, byW));
   const mm = (n: string, l: number) => () => lodOf(n, l).mats;
-  const tree = (n: string, h: number) => ({ geo: mg(n, 0, h), mat: mm(n, 0), lowGeo: mg(n, 1, h), lowMat: mm(n, 1), farGeo: mg(n, 2, h), farMat: mm(n, 2), cards: false, near: 42, mid: 240 });
+  const tree = (n: string, h: number) => ({ geo: mg(n, 0, h), mat: mm(n, 0), lowGeo: mg(n, 1, h), lowMat: mm(n, 1), farGeo: mg(n, 2, h), farMat: mm(n, 2), cards: false, near: 30, mid: 220, far: 2100 });
   const soft = (hexes: string[]) => (_: IslandDef, r: () => number) => hexes[Math.floor(r() * hexes.length)];
   const has = (n: string) => !!A.models[n];
   if (has('tree_a')) Object.assign(KINDS.oak, tree('tree_a', 8.5), { tint: soft(['#ffffff', '#f4f8ec', '#fffaf0']) });
@@ -138,17 +138,17 @@ function applyPhotoreal() {
   const grassPatch = cg('pr-grass', () => {
     const parts: THREE.BufferGeometry[] = []; let sd = 5;
     const r = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-    for (let i = 0; i < [6, 9, 12][GFX.t]; i++) {
+    for (let i = 0; i < [5, 7, 10][GFX.t]; i++) {
       const v = gv[Math.floor(r() * gv.length)], g = v.geo.clone();
       g.clearGroups(); const s = 1.5 + r() * 1.0; g.scale(s, s * (0.85 + r() * 0.4), s); g.rotateY(r() * 6.28); g.translate((r() - 0.5) * 1.9, 0, (r() - 0.5) * 1.9); parts.push(g);
     }
     const out = mergeGeometries(parts, false)!; out.computeBoundingSphere(); return out;
   });
   for (const m of new Set(gv.flatMap(v => v.mats))) { const sm = m as THREE.MeshStandardMaterial; if (sm.color) sm.color.setRGB(1.3, 1.32, 1.12); }
-  Object.assign(KINDS.grass, { geo: () => grassPatch, mat: () => gv[0].mats[0], far: [18, 32, 48][GFX.t], tint: (d: IslandDef, r: () => number) => ({ Mountain: '#ffffff', Frozen: '#e4ece8', Desert: '#f0e0b0', Slime: '#eaffc8', Lava: '#a09888', Diamond: '#f0fff4' } as Record<Biome, string>)[d.biome] ?? (r() > 2 ? '' : '#fff') });
+  Object.assign(KINDS.grass, { geo: () => grassPatch, mat: () => gv[0].mats[0], far: [14, 24, 36][GFX.t], tint: (d: IslandDef, r: () => number) => ({ Mountain: '#ffffff', Frozen: '#e4ece8', Desert: '#f0e0b0', Slime: '#eaffc8', Lava: '#a09888', Diamond: '#f0fff4' } as Record<Biome, string>)[d.biome] ?? (r() > 2 ? '' : '#fff') });
   const shrubs = A.variants.shrub, ferns = A.variants.fern;
   const bushGeo = cg('pr-bush', () => { const g = mergeGeometries([fitted(shrubs[0], 1.3), ...ferns.slice(0, 2).map((f, i) => { const x = fitted(f, 0.8); x.translate(i ? 0.6 : -0.5, 0, i ? -0.4 : 0.5); return x; })], true)!; g.computeBoundingSphere(); return g; });
-  Object.assign(KINDS.bush, { geo: () => bushGeo, mat: () => [shrubs[0].mats[0], ferns[0].mats[0], ferns[1].mats[0]], lowGeo: undefined, cards: false, far: 90, tint: (d: IslandDef) => ({ Mountain: '#ffffff', Frozen: '#d8e4dc', Desert: '#e8e0b8', Slime: '#e8ffcc', Lava: '#8a8070', Diamond: '#f8e8ff' } as Record<Biome, string>)[d.biome] });
+  Object.assign(KINDS.bush, { geo: () => bushGeo, mat: () => [shrubs[0].mats[0], ferns[0].mats[0], ferns[1].mats[0]], lowGeo: undefined, cards: false, far: 65, tint: (d: IslandDef) => ({ Mountain: '#ffffff', Frozen: '#d8e4dc', Desert: '#e8e0b8', Slime: '#e8ffcc', Lava: '#8a8070', Diamond: '#f8e8ff' } as Record<Biome, string>)[d.biome] });
   if (has('rock')) {
     const slimeRock = lodOf('rock', 0).mats.map(m => { const c = (m as THREE.MeshStandardMaterial).clone(); c.color.set('#9ab868'); c.roughness = 0.12; c.roughnessMap = null; c.envMapIntensity = 1.4; return c; });
     Object.assign(KINDS.slimepod, { geo: mg('rock', 0, 1.4, true), mat: () => slimeRock });

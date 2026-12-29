@@ -22,7 +22,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }`;
 export class GradeEffect extends Effect {
   constructor() {
-    super('GradeEffect', GRADE_FRAG, { blendFunction: BlendFunction.NORMAL, uniforms: new Map<string, THREE.Uniform>([['uUnder', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.2)], ['uContrast', new THREE.Uniform(1.1)]]) });
+    super('GradeEffect', GRADE_FRAG, { blendFunction: BlendFunction.NORMAL, uniforms: new Map<string, THREE.Uniform>([['uUnder', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.28)], ['uContrast', new THREE.Uniform(1.16)]]) });
   }
   set under(v: number) { this.uniforms.get('uUnder')!.value = v; }
 }

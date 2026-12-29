@@ -30,7 +30,7 @@ const BIOME_TINT: Record<Biome, [string, string, string, string]> = {
   Mountain: ['#ffffff', '#ffffff', '#ffffff', '#ffffff'],
   Frozen: ['#c8d4e6', '#ffffff', '#d8dcdc', '#ffffff'],
   Desert: ['#ffd2b0', '#ffe2b8', '#fff0d8', '#ffe8c8'],
-  Slime: ['#e0e4d8', '#f4fff0', '#ffffff', '#c4dc98'],
+  Slime: ['#e0e4d8', '#f4fff0', '#ffffff', '#8fae66'],
   Lava: ['#ffffff', '#c8c0b8', '#8a8480', '#ffffff'],
   Diamond: ['#f0ecff', '#d8fff0', '#ffffff', '#f4e4ff'],
 };
@@ -50,14 +50,14 @@ export function makeTerrainMaterial(biome: Biome, detail = true): THREE.MeshStan
     sh.uniforms.uTint = { value: T };
     sh.uniforms.uRough = { value: ROUGH };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aMat;\nvarying vec4 vMat;\nvarying vec3 vWPos;\nvarying vec3 vWN;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aMat;\nattribute vec2 aSh;\nvarying vec4 vMat;\nvarying vec2 vSh;\nvarying vec3 vWPos;\nvarying vec3 vWN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;\nvSh = aSh;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
 precision highp sampler2DArray;
 uniform sampler2D uNoise; uniform float uTime; uniform float uBiome;
 uniform sampler2DArray uCol; uniform sampler2DArray uNrm; uniform vec4 uLay; uniform vec3 uTint[4]; uniform float uRough[9];
-varying vec4 vMat; varying vec3 vWPos; varying vec3 vWN;
+varying vec4 vMat; varying vec2 vSh; varying vec3 vWPos; varying vec3 vWN;
 ${CAUSTIC_GLSL}
 struct Smp { vec3 c; vec3 n; float h; };
 // planar (top-down) sample with two rotated scales blended by a macro noise to kill tiling; returns world-space normal
@@ -103,7 +103,8 @@ Smp R = triS(uLay.x, wp, gN, 0.16);
   R.c = mix(R.c, R2.c, 0.45); R.n = normalize(R.n + (R2.n - gN) * 0.8); R.h = max(R.h, R2.h * 0.9);
   float strata = sin(wp.y * 2.3 + nA.g * 6.0 + nB.r * 1.5) * 0.5 + 0.5;
   float streak = texture2D(uNoise, vec2(wp.x + wp.z, wp.y * 4.0) * 0.035).r;
-  R.c *= (0.82 + 0.26 * strata) * (0.8 + 0.4 * streak) * (0.55 + 0.6 * R.h);
+  R.c *= (0.94 + 0.08 * strata) * (0.85 + 0.3 * streak) * (0.5 + 0.7 * R.h);
+  R.c = mix(R.c, vec3(dot(R.c, vec3(0.3, 0.59, 0.11))) * vec3(0.92, 0.94, 0.98), 0.45); // grey granite / basalt, not brown
   R.n = normalize(gN + (R.n - gN) * 2.3);
   R.c *= 1.12;
   R.c = mix(R.c, R.c * vec3(0.72, 0.7, 0.62), smoothstep(0.55, 0.8, nB.g) * 0.6); // weathering / lichen stains
@@ -111,10 +112,10 @@ Smp R = triS(uLay.x, wp, gN, 0.16);
 Smp G = topS(uLay.y, wp.xz, 0.42, anti);
 { Smp G2 = topS(uLay.y, wp.xz, 1.6, anti); G.c = mix(G.c, G.c * (0.7 + 0.6 * G2.c / max(0.05, dot(G2.c, vec3(0.33)))), 0.35); G.n = normalize(G.n + (G2.n - vec3(0.0, 1.0, 0.0)) * 0.6); }
 // natural (less saturated, slightly olive) meadow colour
-G.c = mix(vec3(dot(G.c, vec3(0.3, 0.59, 0.11))), G.c, 1.08) * vec3(1.06, 1.12, 0.92);
+G.c = mix(vec3(dot(G.c, vec3(0.3, 0.59, 0.11))), G.c, 1.15) * vec3(0.8, 0.9, 0.66);
 Smp S = topS(uLay.z, wp.xz, 0.33, anti);
 { Smp S2 = topS(uLay.z, wp.xz, 1.3, anti); S.c = mix(S.c, S2.c, 0.35); S.n = normalize(S.n + (S2.n - vec3(0.0, 1.0, 0.0)) * 0.7); }
-S.c = pow(S.c, vec3(0.85)) * vec3(1.32, 1.2, 0.98);
+S.c = pow(S.c, vec3(0.85)) * vec3(1.48, 1.36, 1.1);
 Smp X = topS(uLay.w, wp.xz, 0.3, anti);
 // wet sand band: from the swash line up ~0.9m, plus everything just under water
 float wetN = nB.b * 0.35 + sin(dot(wp.xz, vec2(0.13, 0.07)) + uTime * 0.2) * 0.05;
@@ -203,9 +204,19 @@ roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.9), smoothstep(-0.
   normal = normalize((viewMatrix * vec4(nmix, 0.0)).xyz);
 }
 `)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glowCol * glow;');
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glowCol * glow;')
+      // baked heightfield sun shadows (cliffs / crags at any distance) + ambient occlusion in creases and under forest canopy
+      .replace('#include <aomap_fragment>', `{
+  float bs = smoothstep(0.0, 1.0, vSh.x);
+  reflectedLight.directDiffuse *= bs; reflectedLight.directSpecular *= bs;
+  float bao = vSh.y * vSh.y * (3.0 - 2.0 * vSh.y);
+  reflectedLight.indirectDiffuse *= bao * mix(vec3(1.0), vec3(0.9, 0.95, 1.08), 1.0 - bs);
+  reflectedLight.indirectSpecular *= mix(1.0, bao, 0.85);
+  reflectedLight.directDiffuse *= mix(1.0, bao, 0.35);
+}
+#include <aomap_fragment>`);
   };
-  m.customProgramCacheKey = () => 'terrain-v5' + (detail ? 'd' : '');
+  m.customProgramCacheKey = () => 'terrain-v6' + (detail ? 'd' : '');
   return m;
 }
 
@@ -224,7 +235,7 @@ function gridIndex(n: number) {
   return a;
 }
 
-export function gridGeometry(r: { x0: number; z0: number; size: number; n: number; Y: Float32Array; N: Int8Array; C: Float32Array; M?: Uint8Array }) {
+export function gridGeometry(r: { x0: number; z0: number; size: number; n: number; Y: Float32Array; N: Int8Array; C: Float32Array; M?: Uint8Array; L?: Uint8Array }) {
   const v = r.n + 1, sp = r.size / r.n;
   const P = new Float32Array(v * v * 3);
   for (let j = 0; j < v; j++) for (let i = 0; i < v; i++) {
@@ -236,6 +247,7 @@ export function gridGeometry(r: { x0: number; z0: number; size: number; n: numbe
   g.setAttribute('normal', new THREE.BufferAttribute(r.N, 3, true));
   g.setAttribute('color', new THREE.BufferAttribute(r.C, 3));
   g.setAttribute('aMat', r.M ? new THREE.BufferAttribute(r.M, 4, true) : new THREE.BufferAttribute(new Uint8Array(v * v * 4).fill(0).map((_, k) => (k % 4 === 2 ? 255 : 0)), 4, true));
+  g.setAttribute('aSh', r.L ? new THREE.BufferAttribute(r.L, 2, true) : new THREE.BufferAttribute(new Uint8Array(v * v * 2).fill(255), 2, true));
   g.setIndex(gridIndex(r.n));
   g.computeBoundingSphere(); g.computeBoundingBox();
   return g;

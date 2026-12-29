@@ -4,8 +4,9 @@ import { waterUniforms } from './water';
 import { CAUSTIC_GLSL } from '../core/textures';
 
 // matches the sun in the Poly Haven 'kloofendal_48d_partly_cloudy_puresky' HDRI (u=0.595, v=0.234)
-export const SUN_ELEV = 47.9, SUN_AZ = 55.8;
-export const ABOVE_FOG = new THREE.Color('#bccbd6');
+import { SUN_ELEV as SE, SUN_AZ as SA } from './islandgen';
+export const SUN_ELEV = SE, SUN_AZ = SA;
+export const ABOVE_FOG = new THREE.Color('#a6c2dc');
 export const UNDER_FOG = new THREE.Color('#0e6276');
 export function sunDirection() { return new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_ELEV), THREE.MathUtils.degToRad(SUN_AZ)); }
 
@@ -100,7 +101,7 @@ export class Environment {
   shafts: THREE.Mesh;
   snow: THREE.Points;
   underwater = false;
-  fogAbove = new THREE.FogExp2(ABOVE_FOG.getHex(), 0.00042);
+  fogAbove = new THREE.FogExp2(ABOVE_FOG.getHex(), 0.0005);
   fogUnder = new THREE.FogExp2(UNDER_FOG.getHex(), 0.028);
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, shadowSize: number) {
     // photographic HDRI sky (Poly Haven CC0, sun clamped out of the IBL; the directional light is the sun)
@@ -111,10 +112,10 @@ export class Environment {
     this.sun.castShadow = shadowSize > 0;
     if (shadowSize > 0) {
       this.sun.shadow.mapSize.set(shadowSize, shadowSize);
-      const c = this.sun.shadow.camera; c.left = -70; c.right = 70; c.top = 70; c.bottom = -70; c.near = 1; c.far = 700;
+      const c = this.sun.shadow.camera; c.left = -95; c.right = 95; c.top = 95; c.bottom = -95; c.near = 1; c.far = 700;
       this.sun.shadow.bias = -0.00025; this.sun.shadow.normalBias = 0.35; this.sun.shadow.radius = 4; this.sun.shadow.blurSamples = 16;
     }
-    this.sun.color.set(0xfff1df); this.sun.intensity = 4.8;
+    this.sun.color.set(0xffe4c4); this.sun.intensity = 5.2;
     this.hemi.intensity = 0.0;
     scene.add(this.sun, this.sun.target);
     scene.fog = this.fogAbove;
@@ -181,7 +182,7 @@ void main(){
 
   update(cam: THREE.Camera, focus: THREE.Vector3, surfaceY: number, t: number) {
     // shadow camera follows the player, snapped to texels to avoid shimmering
-    const s = 180 / (this.sun.shadow.mapSize.x || 1);
+    const s = 190 / (this.sun.shadow.mapSize.x || 1);
     const fx = Math.round(focus.x / s) * s, fz = Math.round(focus.z / s) * s;
     this.sun.position.set(fx + this.sunDir.x * 300, focus.y + this.sunDir.y * 300, fz + this.sunDir.z * 300);
     this.sun.target.position.set(fx, focus.y, fz);

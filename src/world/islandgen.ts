@@ -13,6 +13,13 @@ export interface IslandDef {
 }
 
 export const WORLD_HALF = 3400;
+/** sun position (degrees). Lower, warmer afternoon sun for long readable shadows; terrain shadows/AO are baked against it. */
+export const SUN_ELEV = 36, SUN_AZ = 55.8;
+export function sunVec(): [number, number, number] { const ph = (90 - SUN_ELEV) * Math.PI / 180, th = SUN_AZ * Math.PI / 180; return [Math.sin(ph) * Math.sin(th), Math.cos(ph), Math.sin(ph) * Math.cos(th)]; }
+/** large-scale forest density used by tree scatter and the baked canopy occlusion */
+export function forestN(d: { cx: number; cz: number; seed: number }, x: number, z: number) { return N.fbm((x - d.cx) * 0.012 + d.seed, (z - d.cz) * 0.012, 3); }
+/** submerged rock shelves in the shallows */
+export function shelfN(d: { cx: number; cz: number; seed: number }, x: number, z: number) { const s = d.seed % 101; return N.n2((x - d.cx) * 0.03 + s, (z - d.cz) * 0.03 + 7) * 0.75 + N.n2((x - d.cx) * 0.09, (z - d.cz) * 0.09 - s) * 0.25; }
 const N = new Noise(404);
 
 export function seabed(x: number, z: number): number {
@@ -95,10 +102,14 @@ export function sampleIsland(d: IslandDef, x: number, z: number, out: Sample = S
   if (sd < 0) {
     const o = -sd;
     const reef = N.fbm(lx * 0.022 + s, lz * 0.022, 3);
-    let h = -Math.min(o * 0.18, 2.0 + reef * 0.9) - smoothstep(6, 46, o) * (4.5 + reef * 3);
+    const reach = 14 + (N.fbm(lx * 0.012 - s, lz * 0.012 + s, 2) * 0.5 + 0.5) * 34; // uneven, tighter shallow ring
+    let h = -Math.min(o * 0.2, 1.8 + reef * 0.9) - smoothstep(3, reach, o) * (6 + reef * 3);
     h += N.fbm(lx * 0.09, lz * 0.09 + s, 2) * 0.35 * smoothstep(0, 5, o);
     // reef boulders
     h += Math.max(0, N.n2(lx * 0.05 + s, lz * 0.05) - 0.45) * 5 * smoothstep(8, 20, o) * (1 - smoothstep(40, 70, o));
+    // flat-topped rock shelves / reef flats visible through the clear shallows (sand stays in between)
+    const sh = smoothstep(0.32, 0.46, shelfN(d, x, z)) * smoothstep(3, 9, o) * (1 - smoothstep(30, 55, o));
+    h = Math.max(h, mix(h, -2.3 - reef * 0.4 + N.fbm(lx * 0.2, lz * 0.2, 2) * 0.25, sh));
     const sb = seabed(x, z);
     h = mix(h, sb, smoothstep(34, 170, o));
     out.h = h; out.t = 0;
@@ -166,10 +177,19 @@ export function sampleIsland(d: IslandDef, x: number, z: number, out: Sample = S
       break;
     }
   }
-  // coastline: beaches with occasional cliffs
-  const cliffM = smoothstep(0.08, 0.35, N.fbm(lx * 0.009 + s + 21, lz * 0.009 - 7, 3)) * (d.R > 40 ? 1 : 0.5);
+  { // rocky core: steep faceted crags / granite domes rising out of the canopy (each theme its own rock)
+    const CORE: Record<Biome, number> = { Mountain: 1.0, Frozen: 0.85, Desert: 0.45, Slime: 0.7, Lava: 0.8, Diamond: 0.85 };
+    // a few broad rock masses per island (domes / blocky massifs), steep stepped flanks, vegetated ledges on top
+    const b = N.fbm(lx * 0.0085 + s + 50, lz * 0.0085 - s, 3) + (t - 0.5) * 0.35;
+    const cm = smoothstep(0.12, 0.36, b) * smoothstep(0.08, 0.4, t);
+    const facets = N.ridged(lx * 0.05 + s, lz * 0.05, 3);
+    const crag = cm * (Math.min(R * 0.3, 30) * (0.8 + 0.4 * hills) + facets * 4) * CORE[d.biome];
+    land += mix(crag, terrace(crag, 4.2, 0.2), 0.6);
+  }
+  // coastline: beaches with frequent rocky headlands / cliffs
+  const cliffM = smoothstep(0.0, 0.26, N.fbm(lx * 0.009 + s + 21, lz * 0.009 - 7, 3)) * (d.R > 40 ? 1 : 0.5);
   const beach = Math.min(sd * 0.085, 1.5);
-  const inl = smoothstep(3, 6 + R * 0.28, sd);
+  const inl = smoothstep(3, 5 + R * 0.2, sd);
   const cliffRise = smoothstep(0.4, 5.5, sd);
   const ramp = mix(inl, cliffRise, cliffM);
   let h = beach * (1 - ramp) + Math.max(land, beach) * ramp;
@@ -195,7 +215,7 @@ type RGB = [number, number, number];
 const hex = (h: string): RGB => { const n = parseInt(h, 16); const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return c as RGB; };
 interface Pal { grass: RGB; grass2: RGB; dry: RGB; rock: RGB; rock2: RGB; sand: RGB; wet: RGB; special: RGB; under: RGB }
 export const PALETTES: Record<Biome, Pal> = {
-  Mountain: { grass: hex('4e9128'), grass2: hex('8cba3c'), dry: hex('b3a85a'), rock: hex('7c7872'), rock2: hex('55524f'), sand: hex('d9c896'), wet: hex('a08c62'), special: hex('f2f5fa'), under: hex('b8a878') },
+  Mountain: { grass: hex('3a7a20'), grass2: hex('6a9c2e'), dry: hex('a09a52'), rock: hex('7c7872'), rock2: hex('55524f'), sand: hex('d9c896'), wet: hex('a08c62'), special: hex('f2f5fa'), under: hex('b8a878') },
   Frozen: { grass: hex('e9eff6'), grass2: hex('d6e2ee'), dry: hex('c6d4e2'), rock: hex('6c7584'), rock2: hex('8fc4de'), sand: hex('cfd0c8'), wet: hex('9a9c96'), special: hex('ffffff'), under: hex('aeb4b0') },
   Desert: { grass: hex('a79a55'), grass2: hex('bca865'), dry: hex('d8b878'), rock: hex('c47a48'), rock2: hex('9e5534'), sand: hex('e6c486'), wet: hex('b8956a'), special: hex('e8c890'), under: hex('d2b888') },
   Slime: { grass: hex('4c8f28'), grass2: hex('6aab2a'), dry: hex('7a8a38'), rock: hex('5e6352'), rock2: hex('474a3c'), sand: hex('cfc495'), wet: hex('8a8460'), special: hex('9cf02a'), under: hex('a8a27a') },
@@ -210,7 +230,7 @@ export function surface(d: IslandDef, x: number, z: number, s: Sample, ny: numbe
   const n1 = N.fbm(lx * 0.045, lz * 0.045, 3), n2 = N.n2(lx * 0.21 + 7, lz * 0.21);
   const slope = 1 - ny;
   const h = s.h;
-  let rock = smoothstep(0.24, 0.42, slope + n1 * 0.06);
+  let rock = smoothstep(0.17, 0.33, slope + n1 * 0.06);
   let sand = h < 0 ? 1 : smoothstep(1.7 + n1 * 0.8, 0.9 + n1 * 0.5, h) * (1 - rock * 0.8);
   let special = 0;
   if (d.biome === 'Desert') sand = Math.max(sand, (1 - rock) * smoothstep(0.1, 0.5, n1 + 0.6));
@@ -225,10 +245,10 @@ export function surface(d: IslandDef, x: number, z: number, s: Sample, ny: numbe
   const dryW = smoothstep(0.2, 0.6, N.n2(lx * 0.02 + 3, lz * 0.02)) * 0.45;
   const g2: RGB = [mix(gc[0], P.dry[0], dryW), mix(gc[1], P.dry[1], dryW), mix(gc[2], P.dry[2], dryW)];
   // strata bands on rock
-  const band = 0.5 + 0.5 * Math.sin(h * 1.7 + n1 * 3.0);
+  const band = (0.5 + 0.5 * Math.sin(h * 1.7 + n1 * 3.0)) * 0.35;
   const rk: RGB = [mix(P.rock[0], P.rock2[0], band * s.strata), mix(P.rock[1], P.rock2[1], band * s.strata), mix(P.rock[2], P.rock2[2], band * s.strata)];
   const wetW = h < 0 ? 1 : smoothstep(0.7, 0.1, h);
-  const rocky = smoothstep(-0.05, 0.35, N.fbm(lx * 0.06 + 11, lz * 0.06, 3)) * smoothstep(-7, -11, h);
+  const rocky = Math.max(smoothstep(-0.05, 0.35, N.fbm(lx * 0.06 + 11, lz * 0.06, 3)) * smoothstep(-7, -11, h), h < 0 ? smoothstep(0.34, 0.44, shelfN(d, x, z)) * smoothstep(-1.2, -2.0, h) * 0.9 : 0);
   const ud: RGB = [mix(P.under[0], P.rock2[0] * 0.75, rocky), mix(P.under[1], P.rock2[1] * 0.8, rocky), mix(P.under[2], P.rock2[2] * 0.8, rocky)];
   const sc: RGB = h < 0 ? ud : [mix(P.sand[0], P.wet[0], wetW), mix(P.sand[1], P.wet[1], wetW), mix(P.sand[2], P.wet[2], wetW)];
   const tw = rock + sand + grass + special || 1;
@@ -262,6 +282,8 @@ function rules(d: IslandDef): Rule[] {
     { kind: 'coralfan', cell: 3.2, p: 0.55, hMin: -20, hMax: -7, slopeMax: 0.7, s0: 0.7, s1: 1.5 },
     { kind: 'brain', cell: 3.4, p: 0.5, hMin: -18, hMax: -6, slopeMax: 0.5, s0: 0.5, s1: 1.3 },
     { kind: 'rock', cell: 4.5, p: 0.45, hMin: -34, hMax: -8, slopeMax: 0.95, s0: 0.9, s1: 3.2 },
+    // boulders and small rocky islets scattered in the water around the coast
+    { kind: 'boulder', cell: 11, p: 0.5, hMin: -5.5, hMax: -0.4, slopeMax: 0.9, s0: 0.9, s1: 3.4 },
   ];
   const beach: Rule[] = [
     { kind: 'shell', cell: 4.5, p: 0.35, hMin: 0.15, hMax: 1.6, slopeMax: 0.25, s0: 0.8, s1: 1.3, landOnly: true },
@@ -271,28 +293,29 @@ function rules(d: IslandDef): Rule[] {
   const L = (k: PropKind, cell: number, p: number, o: Partial<Rule> = {}): Rule => ({ kind: k, cell, p, hMin: 1.6, hMax: 400, slopeMax: 0.32, s0: 0.8, s1: 1.25, landOnly: true, ...o });
   switch (d.biome) {
     case 'Mountain': return [...under, ...beach,
-      L('pine', 7.5, 0.8, { forest: 0.08, hMin: 9, hMax: d.peak * 0.68, s0: 0.75, s1: 1.3 }), L('oak', 11, 0.55, { forest: -0.15, hMax: 30, s0: 0.8, s1: 1.3 }), L('palm', 10, 0.55, { hMin: 0.7, hMax: 7, s0: 0.85, s1: 1.2 }),
-      L('bush', 4.2, 0.4, { forest: -0.25 }), L('grass', 0.9, 0.85, { hMax: d.peak * 0.62 }), L('flower', 3, 0.3, { hMax: 25 }), L('crystal', 26, 0.55, { slopeMax: 0.6, s0: 0.8, s1: 1.6 })];
+      L('pine', 9, 0.6, { forest: 0.12, hMin: 22, hMax: d.peak * 0.7, s0: 0.75, s1: 1.3 }), L('oak', 6.5, 0.75, { forest: -0.12, hMax: 60, slopeMax: 0.6, s0: 0.75, s1: 1.35 }), L('palm', 5.2, 0.72, { hMin: 0.7, hMax: 50, slopeMax: 0.6, forest: -0.3, s0: 0.85, s1: 1.3 }),
+      L('bush', 2.8, 0.55, { forest: -0.3, slopeMax: 0.45 }), L('grass', 1.5, 0.85, { hMax: d.peak * 0.62 }), L('flower', 3, 0.3, { hMax: 25 }), L('crystal', 26, 0.55, { slopeMax: 0.6, s0: 0.8, s1: 1.6 })];
     case 'Frozen': return [...under, ...beach,
-      L('snowpine', 7, 0.8, { forest: 0.0, s0: 0.75, s1: 1.35 }), L('icespike', 11, 0.45, { slopeMax: 0.5, s0: 0.7, s1: 1.6 }),
-      L('crystal', 24, 0.5, { slopeMax: 0.6 }), L('bush', 12, 0.15)];
+      L('snowpine', 4.6, 0.8, { forest: -0.12, slopeMax: 0.6, s0: 0.75, s1: 1.4 }), L('icespike', 11, 0.45, { slopeMax: 0.5, s0: 0.7, s1: 1.6 }),
+      L('crystal', 24, 0.5, { slopeMax: 0.6 }), L('bush', 7, 0.3), L('boulder', 18, 0.4, { slopeMax: 0.7 })];
     case 'Desert': return [...under, ...beach,
-      L('palm', 9, 0.6, { hMin: 0.6, hMax: 8, forest: -0.05, s0: 0.85, s1: 1.25 }), L('cactus', 10, 0.5, { hMin: 2, s0: 0.7, s1: 1.4 }),
+      L('palm', 6, 0.7, { hMin: 0.6, hMax: 9, forest: 0.0, s0: 0.85, s1: 1.3 }), L('cactus', 7, 0.55, { hMin: 2, s0: 0.7, s1: 1.4 }),
       L('grass', 2.4, 0.4, { hMin: 1.2 }), L('bush', 11, 0.3), L('crystal', 30, 0.45, { slopeMax: 0.7 }), L('boulder', 20, 0.4, { slopeMax: 0.6 })];
     case 'Slime': return [...under, ...beach,
-      L('slimetree', 8, 0.75, { forest: 0.0, s0: 0.75, s1: 1.4 }), L('palm', 11, 0.5, { hMin: 0.7, hMax: 6, s0: 0.85, s1: 1.2 }), L('slimepod', 9, 0.5), L('mushroom', 7, 0.35),
-      L('bush', 4.5, 0.4), L('grass', 0.9, 0.8), L('flower', 4, 0.25), L('crystal', 22, 0.55, { slopeMax: 0.6 })];
+      L('slimetree', 5.2, 0.8, { forest: -0.15, slopeMax: 0.6, s0: 0.75, s1: 1.45 }), L('palm', 8, 0.55, { hMin: 0.7, hMax: 9, s0: 0.85, s1: 1.2 }), L('slimepod', 9, 0.5), L('mushroom', 7, 0.35),
+      L('bush', 3, 0.5), L('grass', 1.5, 0.8), L('flower', 4, 0.25), L('crystal', 22, 0.55, { slopeMax: 0.6 })];
     case 'Lava': return [...under, ...beach,
-      L('deadtree', 11, 0.55, { s0: 0.8, s1: 1.4 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
+      L('deadtree', 7, 0.6, { slopeMax: 0.45, s0: 0.8, s1: 1.5 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
       L('crystal', 18, 0.55, { slopeMax: 0.6 }), L('grass', 3, 0.2), L('boulder', 15, 0.35, { slopeMax: 0.7 })];
     case 'Diamond': return [...under, ...beach,
-      L('crystaltree', 9, 0.65, { forest: 0.0, s0: 0.8, s1: 1.3 }), L('palm', 11, 0.5, { hMin: 0.7, hMax: 6, s0: 0.85, s1: 1.2 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }),
-      L('grass', 1.1, 0.6), L('flower', 3, 0.45), L('bush', 8, 0.3)];
+      L('crystaltree', 5.8, 0.75, { forest: -0.15, slopeMax: 0.6, s0: 0.8, s1: 1.35 }), L('palm', 8, 0.55, { hMin: 0.7, hMax: 9, s0: 0.85, s1: 1.2 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }),
+      L('grass', 1.6, 0.6), L('flower', 3, 0.45), L('bush', 4, 0.45)];
   }
 }
 
 /** Jittered-grid scatter. Returns per kind: Float32Array of [x,y,z,rotY,scale] */
-export function scatter(d: IslandDef): Partial<Record<PropKind, Float32Array>> {
+export function scatter(d: IslandDef, toward?: { cx: number; cz: number }): Partial<Record<PropKind, Float32Array>> {
+  const clearA = toward ? Math.atan2(toward.cz - d.cz, toward.cx - d.cx) : 0;
   const out: Partial<Record<PropKind, number[]>> = {};
   const rnd = mulberry32(d.seed * 31 + 7);
   const B = d.bound - 6;
@@ -305,13 +328,13 @@ export function scatter(d: IslandDef): Partial<Record<PropKind, Float32Array>> {
       const x = d.cx + gx + rnd() * r.cell, z = d.cz + gz + rnd() * r.cell;
       const s = sampleIsland(d, x, z, sm);
       if (r.landOnly && s.sd < 0) continue;
+      if (toward && r.kind === 'boulder' && s.sd < 0) { let da = Math.abs(Math.atan2(z - d.cz, x - d.cx) - clearA); if (da > Math.PI) da = 2 * Math.PI - da; if (da < 0.75) continue; }
       const h = s.h;
       if (h < r.hMin || h > r.hMax) continue;
       if (d.biome === 'Slime' && s.special > 0.3 && r.landOnly) continue;
       if (d.biome === 'Lava' && s.special > 0.2 && r.landOnly) continue;
       if (r.forest !== undefined) {
-        const f = N.fbm((x - d.cx) * 0.012 + d.seed, (z - d.cz) * 0.012, 3);
-        if (f < r.forest) continue;
+        if (forestN(d, x, z) < r.forest) continue;
       }
       const hx = sampleIsland(d, x + e, z, sm).h, hz = sampleIsland(d, x, z + e, sm).h;
       const slope = Math.hypot(hx - h, hz - h) / e;

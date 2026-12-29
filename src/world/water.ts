@@ -112,7 +112,7 @@ void main() {
   vec3 n2 = texture2D(uNormalMap, uv * 0.11 + vec2(-uTime * 0.016, uTime * 0.019)).xyz * 2.0 - 1.0;
   vec3 n3 = texture2D(uNormalMap, uv * 0.012 + vec2(uTime * 0.003, -uTime * 0.002)).xyz * 2.0 - 1.0;
   vec2 dn = (n1.xy * 0.5 + n2.xy * 0.3) * fade * uDetail + n3.xy * 0.45;
-  vec3 N = normalize(vN + vec3(dn.x, 0.0, dn.y) * (0.42 + 0.1 * fade));
+  vec3 N = normalize(vN * vec3(0.7, 1.0, 0.7) + vec3(dn.x, 0.0, dn.y) * (0.24 + 0.08 * fade));
   // depth from baked terrain height
   vec2 huv = (vW.xz + uWorldHalf) / (2.0 * uWorldHalf);
   float ground = texture2D(uHeightTex, huv).r;
@@ -139,7 +139,7 @@ void main() {
   vec3 refl = skyLookup(R);
   if (uHasRefl > 0.5) {
     vec4 rp = uReflMat * vec4(vW.x, 0.0, vW.z, 1.0);
-    vec2 ruv = rp.xy / rp.w + N.xz * 0.045 * (0.4 + 0.6 * fade);
+    vec2 ruv = rp.xy / rp.w + N.xz * 0.03 * (0.4 + 0.6 * fade);
     vec3 rc = texture2D(uRefl, clamp(ruv, 0.001, 0.999)).rgb;
     float inside = step(0.0, rp.w);
     refl = mix(refl, rc, inside);
@@ -169,11 +169,11 @@ void main() {
   float foamTex = smoothstep(0.35, 0.7, fnA * 0.45 + fnB * 0.45 + fnD * 0.3);
   float edge = smoothstep(0.55, 0.0, depth) * (0.55 + 0.45 * foamTex);
   float roll = depth * 1.35 - uTime * 0.55 + fnA * 2.5;
-  float wavesIn = smoothstep(0.55, 1.0, sin(roll * 3.14159)) * smoothstep(3.2, 0.3, depth);
+  float wavesIn = smoothstep(0.55, 1.0, sin(roll * 3.14159)) * smoothstep(2.2, 0.3, depth);
   float lace = smoothstep(0.42, 0.75, foamTex + fnD * 0.25) * smoothstep(2.4, 0.4, depth) * 0.55;
   float band = wavesIn * (0.35 + 0.65 * foamTex) + lace * (0.6 + 0.4 * sin(roll * 3.14159 + 1.2));
   float fnC = texture2D(uNoise, uv * 0.8 + vec2(uTime * 0.03, uTime * 0.01)).g;
-  float crest = smoothstep(0.8, 1.05, vCrest + fnB * 0.2) * smoothstep(0.5, 0.78, fnC) * 0.45 * (1.0 - smoothstep(30.0, 260.0, vDist));
+  float crest = smoothstep(0.85, 1.05, vCrest + fnB * 0.2) * smoothstep(0.55, 0.8, fnC) * 0.3 * (1.0 - smoothstep(30.0, 160.0, vDist)) * smoothstep(9.0, 2.5, depth); // foam stays at the shoreline
   float foam = clamp(edge + band * 0.95 + crest, 0.0, 1.0);
   vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.65 + 0.45 * max(uSunDir.y, 0.0));
   col = mix(col, foamCol, foam * 0.9);
