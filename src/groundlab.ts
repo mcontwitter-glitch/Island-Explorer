@@ -14,7 +14,7 @@ renderer.setSize(innerWidth, innerHeight, false); renderer.toneMapping = THREE.A
 renderer.shadowMap.enabled = true;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x9fb8cc);
 const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.35;
-const sun = new THREE.DirectionalLight(0xfff0dd, 3.2); sun.position.set(-6, 5, 3); scene.add(sun);
+const sun = new THREE.DirectionalLight(0xfff0dd, 3.2); sun.position.set(-7, 3.2, 2); scene.add(sun);
 scene.add(new THREE.HemisphereLight(0xbcd4ff, 0x6b5a44, 0.5));
 const cam = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.05, 200);
 
@@ -22,7 +22,7 @@ console.log('M before bake');
 const ground = new GroundSystem(renderer, { tier });
 console.log('M after bake');
 ground.uniforms.uGRadius.value = 400; ground.uniforms.uGOwn.value = 1.0;
-ground.prints.rect.z = 24; ground.prints.fadeTime = 1e9;
+ground.prints.rect.z = 16; ground.prints.fadeTime = 1e9;
 
 function labMat(sid: number, wet = 0) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9 });

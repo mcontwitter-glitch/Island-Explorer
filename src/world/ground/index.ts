@@ -33,7 +33,7 @@ export class GroundSystem {
     this.steps = t >= 2 ? 20 : t >= 1 ? 12 : 0;
     this.radius = t >= 2 ? 30 : t >= 1 ? 22 : 12;
     this.tex = bakeSurfaces(renderer, t >= 1 ? 512 : 256);
-    this.prints = new Footprints(t >= 1 ? 512 : 256, t >= 1 ? 24 : 16);
+    this.prints = new Footprints(t >= 1 ? 1024 : 512, t >= 2 ? 20 : t >= 1 ? 16 : 12);
     this.prints.clear(renderer);
     this.scatter = t >= 1 ? new Scatter(t >= 2 ? 520 : 300) : null;
     this.uniforms = {
@@ -80,9 +80,11 @@ export class GroundSystem {
     if (this.scatter && o.scene) { if (!this.scatter.group.parent) o.scene.add(this.scatter.group); this.scatter.update(o.pos, o.groundAt); }
   }
   /** stamp one Lil Foot print; side +1 right / -1 left */
+  stamps = 0;
   stampAt(x: number, z: number, facing: number, side: number, press = 1) {
+    this.stamps++;
     const rx = Math.cos(facing), rz = -Math.sin(facing);
-    this.prints.add(x + rx * side * 0.17, z + rz * side * 0.17, facing, side, 0.34, press);
+    this.prints.add(x + rx * side * 0.17, z + rz * side * 0.17, facing, side, 0.42, press);
   }
   dispose() { this.tex.dispose(); this.prints.dispose(); this.scatter?.dispose(); }
 }

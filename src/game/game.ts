@@ -20,6 +20,7 @@ import roster from '../data/roster.json';
 import { Quality, QUALITIES, QUALITY_LABEL, GFX } from '../core/quality';
 import type { Post } from '../core/post';
 import { PlanarReflection, LAYER_NO_REFLECT } from '../world/reflection';
+import { GroundSystem } from '../world/ground';
 
 const SAVE_KEY = 'multisea-islands-save-v1';
 type Mode = 'ground' | 'swim' | 'boat' | 'dead';
@@ -36,6 +37,7 @@ export class Game {
   defs: IslandDef[] = makeLayout();
   pool!: WorkerPool;
   terrain!: Terrain;
+  ground: GroundSystem | null = null;
   props!: Props;
   env!: Environment;
   ocean!: THREE.Mesh;
@@ -103,6 +105,11 @@ export class Game {
     this.scene.add(this.ocean);
     progress(0.06, 'Raising the islands…');
     this.terrain = new Terrain(this.defs, this.pool, this.physics, this.mobile);
+    // close-up ground (procedural surfaces, parallax relief, footprints) around the player; ?ground=0 turns it off
+    if (new URLSearchParams(location.search).get('ground') !== '0') {
+      this.ground = new GroundSystem(this.renderer, { tier: GFX.t });
+      for (const rt of this.terrain.islands) this.ground.patch(rt.mat, rt.def.biome);
+    }
     const sharkLoad = loadSharkGeometry(this.base);
     this.props = new Props(this.physics, this.mobile);
     const scatterJobs = this.defs.map(d => this.pool.run({ job: 'scatter', idx: d.idx }, 1).then((r: any) => {
@@ -369,6 +376,7 @@ export class Game {
     }
     waterUniforms.uCamXZ.value.set(this.camera.position.x, this.camera.position.z);
     this.terrain.update(this.camera.position, t);
+    if (this.ground) { const gp = this.pos(); this.ground.update(dt, { pos: gp, facing: this.facing, walking: this.mode === 'ground' && Math.hypot(this.vel.x, this.vel.z) > 0.5, grounded: this.grounded, speed: Math.hypot(this.vel.x, this.vel.z), groundAt: this.groundAt, scene: this.scene }); }
     this.props.update(this.camera.position, t, this.env.underwater);
     this.updateWeather(dt, pp);
     this.updateIslandCard(pp);

@@ -28,7 +28,7 @@ float gFade = 0.0, gRough = 0.9;
     float aA = uGAmp[iA], aB = uGAmp[iB];
     float soft = mix(uGSoft[iA], uGSoft[iB], bw);
     float wetS = max(mix(uGWet[iA], uGWet[iB], bw), clamp(wet * 1.4, 0.0, 1.0));
-    const float PD = 0.055, RIM = 0.016; // print depth / rim height (m)
+    const float PD = 0.075, RIM = 0.02; // print depth / rim height (m)
     float top = max(aA, aB) + RIM * soft;
     float bot = PD * soft + 0.002;
     vec2 xz = wp.xz;
@@ -65,7 +65,7 @@ float gFade = 0.0, gRough = 0.9;
     vec2 g1 = (B1.xy - 0.5) * 128.0 * aA / uGTile, g2 = (B2.xy - 0.5) * 128.0 * aB / uGTile;
     vec2 grad = mix(g1, g2, hb);
     // footprints: depth, rim, and their slope
-    float e = uFpRect.z / 512.0 * 1.5;
+    float e = uFpRect.z / 1024.0 * 1.5;
     vec2 f0 = gFp(xz);
     vec2 fx = gFp(xz + vec2(e, 0.0)) - gFp(xz - vec2(e, 0.0)), fz = gFp(xz + vec2(0.0, e)) - gFp(xz - vec2(0.0, e));
     grad += vec2(fx.g * RIM - fx.r * PD, fz.g * RIM - fz.r * PD) * soft / (2.0 * e);
@@ -79,7 +79,7 @@ float gFade = 0.0, gRough = 0.9;
     vec3 cD = mix(detailed, own, uGOwn);
     cD *= 0.82 + 0.36 * cav;
     float press = f0.r * soft;
-    cD *= 1.0 - 0.22 * clamp(press, 0.0, 1.0);                  // compacted ground is darker
+    cD *= 1.0 - 0.3 * clamp(press, 0.0, 1.0);                  // compacted ground is darker
     if (iA == 6 || iB == 6) cD = mix(cD, cD * vec3(0.82, 0.9, 1.08), clamp(press, 0.0, 1.0) * float(iA == 6 ? 1.0 - hb : hb)); // blue snow shadows
     float rD = mix(B1.b, B2.b, hb);
     // wetness: darker, glossier; water pools in troughs and inside prints

@@ -24,18 +24,18 @@ float sdEll(vec2 p, vec2 r) { float k = length(p / r); return (k - 1.0) * min(r.
 void main() {
   vec2 p = vQ / uLen; p.x *= uSide; // normalised: foot length 1, heel at y=-0.5, toes at +0.5
   // sole: wide ball, narrower heel, slight inner arch
-  float w = mix(0.17, 0.25, smoothstep(-0.45, 0.2, p.y)) - 0.03 * smoothstep(0.1, -0.1, p.x) * (1.0 - abs(p.y + 0.05) * 3.0);
-  float sole = sdEll(vec2(p.x + 0.02, (p.y + 0.06) * 0.97), vec2(w, 0.4));
+  float w = mix(0.15, 0.24, smoothstep(-0.45, 0.15, p.y)) - 0.035 * smoothstep(0.05, -0.12, p.x) * max(0.0, 1.0 - abs(p.y + 0.08) * 3.5);
+  float sole = sdEll(vec2(p.x + 0.015, p.y + 0.1), vec2(w, 0.36));
   float d = sole;
   // five toes, big toe on the inside
   for (int i = 0; i < 5; i++) { float fi = float(i);
-    vec2 c = vec2(-0.17 + fi * 0.085, 0.40 - fi * fi * 0.012 - fi * 0.01);
-    float r = mix(0.085, 0.045, fi / 4.0);
+    vec2 c = vec2(-0.165 + fi * 0.088 - (i == 0 ? 0.012 : 0.0), 0.385 - fi * fi * 0.011 - fi * 0.006);
+    float r = i == 0 ? 0.062 : mix(0.046, 0.034, (fi - 1.0) / 3.0);
     d = min(d, length(p - c) - r); }
-  float depth = smoothstep(0.03, -0.05, d) * uPress;
+  float depth = smoothstep(0.012, -0.03, d) * uPress;
   depth *= 0.75 + 0.25 * smoothstep(0.5, 0.1, p.y) ; // heel and ball press deepest
-  depth = max(depth, smoothstep(0.03, -0.05, d) * 0.7 * uPress);
-  float rim = smoothstep(0.0, 0.03, d) * smoothstep(0.14, 0.04, d) * uPress;
+  depth = max(depth, smoothstep(0.012, -0.03, d) * 0.7 * uPress);
+  float rim = smoothstep(0.0, 0.025, d) * smoothstep(0.13, 0.035, d) * uPress;
   gl_FragColor = vec4(depth, rim, 0.0, 1.0);
 }
 `;
