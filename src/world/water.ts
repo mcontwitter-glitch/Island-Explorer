@@ -217,21 +217,21 @@ void main() {
   float fnA = texture2D(uNoise, uv * 0.06 + vec2(uTime * 0.008, 0.0)).b;
   float fnB = texture2D(uNoise, uv * 0.27 - vec2(0.0, uTime * 0.018)).a;
   float fnD = texture2D(uNoise, uv * 0.9 + vec2(uTime * 0.02, -uTime * 0.012)).r;
-  float foamTex = smoothstep(0.35, 0.7, fnA * 0.45 + fnB * 0.45 + fnD * 0.3);
+  float foamTex = smoothstep(0.3, 0.8, fnA * 0.5 + fnB * 0.45 + fnD * 0.12); // soft, low-frequency foam (no grain)
   float edge = smoothstep(0.55, 0.0, depth) * (0.55 + 0.45 * foamTex);
   float roll = depth * 1.35 - uTime * 0.55 + fnA * 2.5;
   float wavesIn = smoothstep(0.55, 1.0, sin(roll * 3.14159)) * smoothstep(2.2, 0.3, depth);
-  float lace = smoothstep(0.42, 0.75, foamTex + fnD * 0.25) * smoothstep(2.4, 0.4, depth) * 0.55;
+  float lace = smoothstep(0.4, 0.85, foamTex + fnD * 0.1) * smoothstep(2.4, 0.4, depth) * 0.55;
   float band = wavesIn * (0.35 + 0.65 * foamTex) + lace * (0.6 + 0.4 * sin(roll * 3.14159 + 1.2));
-  float fnC = texture2D(uNoise, uv * 0.8 + vec2(uTime * 0.03, uTime * 0.01)).g;
-  float crest = smoothstep(0.85, 1.05, vCrest + fnB * 0.2) * smoothstep(0.55, 0.8, fnC) * 0.3 * (1.0 - smoothstep(30.0, 160.0, vDist)) * smoothstep(9.0, 2.5, depth); // foam stays at the shoreline
+  float fnC = texture2D(uNoise, uv * 0.35 + vec2(uTime * 0.02, uTime * 0.007)).g;
+  float crest = smoothstep(0.8, 1.1, vCrest + fnB * 0.2) * smoothstep(0.45, 0.85, fnC) * 0.3 * (1.0 - smoothstep(30.0, 160.0, vDist)) * smoothstep(9.0, 2.5, depth); // foam stays at the shoreline
   float foam = clamp(edge + band * 0.95 + crest, 0.0, 1.0);
   foam = mix(foam, clamp((edge * 0.65 + band * 0.45) * (0.35 + 0.65 * foamTex), 0.0, 1.0), homeW);
   if (uStorm > 0.0) {
     // whitecaps: foam on every steep crest out at sea, streaked by the wind; shallows keep their own shore foam
     float streak = texture2D(uNoise, mat2(0.94, 0.34, -0.34, 0.94) * uv * vec2(0.03, 0.22) + vec2(uTime * 0.01, 0.0)).g;
-    float wc = smoothstep(0.02, 0.3, vCrest + fnB * 0.3 - 0.1) * smoothstep(0.35, 0.7, foamTex * 0.7 + fnC * 0.5 + streak * 0.3);
-    wc *= (1.0 - smoothstep(150.0, 900.0, vDist)) * smoothstep(1.5, 4.0, depth);
+    float wc = smoothstep(0.0, 0.45, vCrest + fnB * 0.3 - 0.1) * smoothstep(0.3, 0.9, foamTex * 0.6 + fnC * 0.5 + streak * 0.25);
+    wc *= (1.0 - smoothstep(60.0, 500.0, vDist)) * 0.8 * smoothstep(1.5, 4.0, depth);
     foam = max(foam, wc * 0.8 * uStorm);
   }
   vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.65 + 0.45 * max(uSunDir.y, 0.0)) * (1.0 - 0.35 * uStorm);

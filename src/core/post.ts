@@ -6,7 +6,7 @@ import { N8AOPostPass } from 'n8ao';
 import type { Quality } from './quality';
 
 const GRADE_FRAG = /* glsl */ `
-uniform float uUnder; uniform float uSat; uniform float uContrast; uniform float uStorm;
+uniform vec3 uTint; uniform float uUnder; uniform float uSat; uniform float uContrast; uniform float uStorm;
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor) {
   vec3 c = max(inputColor.rgb, 0.0);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -14,6 +14,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   vec3 shadowT = mix(vec3(0.99, 1.0, 1.01), vec3(0.9, 1.0, 1.06), uUnder);
   vec3 highT = mix(vec3(1.01, 1.0, 0.99), vec3(0.97, 1.02, 1.03), uUnder);
   c *= mix(shadowT, highT, smoothstep(0.04, 0.6, l));
+  c *= uTint; // per-island theme tint (clear weather)
   // contrast around mid grey (in log-ish space) + saturation boost
   c = pow(c / 0.2, vec3(uContrast)) * 0.2;
   float l2 = dot(c, vec3(0.2126, 0.7152, 0.0722));
@@ -31,7 +32,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }`;
 export class GradeEffect extends Effect {
   constructor() {
-    super('GradeEffect', GRADE_FRAG, { blendFunction: BlendFunction.NORMAL, uniforms: new Map<string, THREE.Uniform>([['uUnder', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.28)], ['uContrast', new THREE.Uniform(1.16)], ['uStorm', new THREE.Uniform(0)]]) });
+    super('GradeEffect', GRADE_FRAG, { blendFunction: BlendFunction.NORMAL, uniforms: new Map<string, THREE.Uniform>([['uUnder', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.28)], ['uContrast', new THREE.Uniform(1.16)], ['uStorm', new THREE.Uniform(0)], ['uTint', new THREE.Uniform(new THREE.Vector3(1, 1, 1))]]) });
   }
   set under(v: number) { this.uniforms.get('uUnder')!.value = v; }
 }
@@ -79,6 +80,10 @@ export class Post {
       this.composer.addPass(new EffectPass(camera, ...effects.slice(2)));
     } else this.composer.addPass(new EffectPass(camera, ...effects));
     this.composer.addPass(new EffectPass(camera, new SMAAEffect()));
+  }
+  /** clear-weather island theme grade */
+  setTheme(tint: [number, number, number], sat: number, con: number) {
+    this.grade.uniforms.get('uTint')!.value.set(tint[0], tint[1], tint[2]); this.grade.uniforms.get('uSat')!.value = sat; this.grade.uniforms.get('uContrast')!.value = con;
   }
   /** storm layer 6: soft bloom (lower threshold, wider) + storm colour grade */
   setStorm() {

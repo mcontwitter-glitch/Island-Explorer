@@ -64,7 +64,10 @@ export function structureMaterials() {
     plank: pbrMaterial('roughwood', { color: 0xe8ddd0 }),
     log: pbrMaterial('bark', { color: 0xd0c4b4 }),
     roof: pbrMaterial('thatch', { color: 0xf0e4d0 }),
-    stone: new THREE.MeshStandardMaterial({ map: stone, roughness: 0.95 }),
+    stone: A.pbr['stone'] ? pbrMaterial('stone', { color: 0xd8d2c8 }) : new THREE.MeshStandardMaterial({ map: stone, roughness: 0.95 }),
+    endgrain: new THREE.MeshStandardMaterial({ color: '#b08458', roughness: 0.9 }),
+    chink: new THREE.MeshStandardMaterial({ color: '#b9ad97', roughness: 1 }),
+    metal: A.pbr['metal'] ? pbrMaterial('metal', { color: 0x4a4440, metalness: 0.6 }) : new THREE.MeshStandardMaterial({ color: '#3a3430', metalness: 0.7, roughness: 0.5 }),
     sail: new THREE.MeshStandardMaterial({ map: sail, roughness: 0.8, side: THREE.DoubleSide }),
     dark: pbrMaterial('roughwood', { color: 0x6a5240 }),
     glass: new THREE.MeshStandardMaterial({ color: '#ffd68a', emissive: '#ffb04a', emissiveIntensity: 0.9, roughness: 0.2 }),
@@ -77,7 +80,7 @@ export function structureMaterials() {
 }
 
 /** metres per texture tile for the PBR materials */
-const BOXUV: Record<string, number> = { plank: 1.1, log: 1.2, roof: 1.6, dark: 1.1 };
+const BOXUV: Record<string, number> = { plank: 1.1, log: 1.2, roof: 1.6, dark: 1.1, stone: 0.9, metal: 0.5 };
 /** box-project UVs in part-local space, grain running along the part's longest axis */
 function boxUV(g: THREE.BufferGeometry, tile: number) {
   g.computeBoundingBox(); const sz = new THREE.Vector3(); g.boundingBox!.getSize(sz);
@@ -134,46 +137,99 @@ export function buildStructure(type: StructureType): StructureModel {
   const col: ColliderSpec[] = [];
   switch (type) {
     case 'home': {
-      const W = 4.6, D = 4.2, H = 2.5, r = 0.16;
-      b.box('stone', W + 0.6, 0.7, D + 0.6, 0, -0.1, 0);
+      // rebuilt log cabin: dry-stone plinth, saddle-notched round logs with chinking and end grain, framed and shuttered
+      // windows, a braced plank door under a porch roof, shake roof with fascia/barge boards, rafter tails and ridge cap,
+      // and a tapered fieldstone chimney. Same footprint and colliders as before.
+      const W = 4.6, D = 4.2, H = 2.5, r = 0.16, lo = GFX.t >= 1;
+      b.box('stone', W + 0.4, 0.5, D + 0.4, 0, -0.2, 0); // core of the plinth
+      for (let ring = 0; ring < 2; ring++) {           // dressed stones around the plinth face
+        const y = -0.28 + ring * 0.3, hgt = 0.28;
+        for (const [len, fixed, alongX] of [[W + 0.6, D / 2 + 0.27, true], [W + 0.6, -D / 2 - 0.27, true], [D + 0.6, W / 2 + 0.27, false], [D + 0.6, -W / 2 - 0.27, false]] as [number, number, boolean][]) {
+          let s = -len / 2 + (ring ? 0.25 : 0);
+          while (s < len / 2 - 0.1) { const l = Math.min(0.42 + rand() * 0.38, len / 2 - s); const c = s + l / 2; const dep = 0.22 + rand() * 0.05;
+            if (alongX) b.box('stone', l - 0.03, hgt - 0.02 + rand() * 0.02, dep, c, y, fixed, (rand() - 0.5) * 0.04); else b.box('stone', dep, hgt - 0.02 + rand() * 0.02, l - 0.03, fixed, y, c, (rand() - 0.5) * 0.04);
+            s += l; }
+        }
+      }
       b.box('plank', W - 0.2, 0.06, D - 0.2, 0, 0.27, 0);
       const courses = Math.floor(H / (r * 2));
+      const log = (len: number, x: number, y: number, z: number, alongX: boolean, rr: number) => {
+        if (alongX) b.cyl('log', rr, rr * 0.97, len, x, y, z, 0, 0, Math.PI / 2); else b.cyl('log', rr, rr * 0.97, len, x, y, z, Math.PI / 2, 0, 0);
+        if (lo) for (const e of [-1, 1]) { const g = new THREE.CircleGeometry(rr * 0.93, 14); // sawn end grain
+          if (alongX) b.add('endgrain', g, x + e * (len / 2 + 0.003), y, z, e * Math.PI / 2); else b.add('endgrain', g, x, y, z + e * (len / 2 + 0.003), e > 0 ? 0 : Math.PI); }
+      };
+      const chink = (len: number, x: number, y: number, z: number, alongX: boolean) => { if (!lo) return; if (alongX) b.cyl('chink', 0.05, 0.05, len, x, y, z, 0, 0, Math.PI / 2, 6); else b.cyl('chink', 0.05, 0.05, len, x, y, z, Math.PI / 2, 0, 0, 6); };
       for (let c = 0; c < courses; c++) {
-        const y = 0.4 + r + c * r * 2;
-        // back wall
-        b.cyl('log', r, r, W + 0.5, 0, y, -D / 2, 0, 0, Math.PI / 2);
-        // side walls (window gap on courses 3-5)
+        const y = 0.4 + r + c * r * 2, rr = r * (0.94 + 0.1 * ((c * 7) % 3) / 2);
+        log(W + 0.62, 0, y, -D / 2, true, rr); chink(W, 0, y + r, -D / 2, true);
         for (const s of [-1, 1]) {
-          if (c >= 3 && c <= 5) { b.cyl('log', r, r, 1.4, s * W / 2, y, -D / 2 + 0.7, Math.PI / 2, 0, 0); b.cyl('log', r, r, 1.4, s * W / 2, y, D / 2 - 0.7, Math.PI / 2, 0, 0); }
-          else b.cyl('log', r, r, D + 0.5, s * W / 2, y + r, 0, Math.PI / 2, 0, 0);
+          if (c >= 3 && c <= 5) { log(1.4, s * W / 2, y + r, -D / 2 + 0.7, false, rr); log(1.4, s * W / 2, y + r, D / 2 - 0.7, false, rr); }
+          else { log(D + 0.62, s * W / 2, y + r, 0, false, rr); chink(D, s * W / 2, y + 2 * r, 0, false); }
         }
-        // front wall with door gap
-        if (c < 6) { b.cyl('log', r, r, (W - 1.2) / 2, -W / 4 - 0.3, y, D / 2, 0, 0, Math.PI / 2); b.cyl('log', r, r, (W - 1.2) / 2, W / 4 + 0.3, y, D / 2, 0, 0, Math.PI / 2); }
-        else b.cyl('log', r, r, W + 0.5, 0, y, D / 2, 0, 0, Math.PI / 2);
+        if (c < 6) { for (const s of [-1, 1]) log((W - 1.2) / 2, s * (W / 4 + 0.3), y, D / 2, true, rr); }
+        else { log(W + 0.62, 0, y, D / 2, true, rr); chink(W, 0, y + r, D / 2, true); }
       }
       const top = 0.4 + courses * r * 2;
-      // windows
-      for (const s of [-1, 1]) { b.box('glass', 0.05, 0.85, 1.2, s * W / 2, 0.4 + 4.5 * r * 2, 0); b.box('dark', 0.12, 0.1, 1.4, s * W / 2, 0.4 + 3 * r * 2 - 0.02, 0); b.box('dark', 0.12, 0.1, 1.4, s * W / 2, 0.4 + 6 * r * 2 - 0.05, 0); }
-      // door (open)
-      b.box('plank', 0.06, 1.95, 1.05, -0.55 + 0.03, 1.4, D / 2 + 0.5, 0.0);
-      b.box('dark', 1.3, 0.12, 0.3, 0, 0.4 + 6 * r * 2 - 0.1, D / 2);
-      // gable roof
-      const rise = 1.5, half = W / 2 + 0.55, slope = Math.atan2(rise, half), len = Math.hypot(rise, half);
-      // overlapping shingle courses on each roof slope
-      const rows = 8;
-      for (const s of [-1, 1]) for (let k = 0; k < rows; k++) {
-        const f = (k + 0.5) / rows, cx = s * half * (1 - f), cy = top + rise * f + 0.1;
-        b.box('roof', len / rows + 0.18, 0.09, D + 1.2, cx, cy, 0, 0, 0, -s * slope);
+      // windows: glass, frame, cross mullion, sill and a pair of board shutters swung open
+      const wy = 0.4 + 4.5 * r * 2;
+      for (const s of [-1, 1]) {
+        const x = s * W / 2;
+        b.box('glass', 0.04, 0.85, 1.2, x, wy, 0);
+        b.box('dark', 0.16, 0.09, 1.36, x, wy + 0.47, 0); b.box('dark', 0.2, 0.08, 1.5, x + s * 0.03, wy - 0.47, 0);
+        for (const e of [-1, 1]) b.box('dark', 0.16, 0.95, 0.09, x, wy, e * 0.645);
+        b.box('dark', 0.08, 0.85, 0.05, x + s * 0.02, wy, 0); b.box('dark', 0.08, 0.05, 1.2, x + s * 0.02, wy, 0);
+        for (const e of [-1, 1]) { const zc = e * (0.7 + 0.32);
+          for (let k = 0; k < 3; k++) b.box('plank', 0.04, 0.92, 0.2, x + s * 0.26, wy, zc + (k - 1) * 0.205, 0);
+          b.box('dark', 0.045, 0.08, 0.6, x + s * 0.29, wy + 0.3, zc); b.box('dark', 0.045, 0.08, 0.6, x + s * 0.29, wy - 0.3, zc); b.box('dark', 0.045, 0.07, 0.68, x + s * 0.29, wy, zc, 0, 0.82); }
       }
-      b.cyl('log', 0.14, 0.14, D + 1.3, 0, top + rise + 0.1, 0, Math.PI / 2, 0, 0);
-      // gable fill
+      // door: frame, lintel, vertical boards with ledges and a Z-brace, iron handle
+      const dz = D / 2;
+      for (const e of [-1, 1]) b.box('dark', 0.14, 2.05, 0.2, e * 0.6, 1.42, dz);
+      b.box('dark', 1.36, 0.16, 0.26, 0, 0.4 + 6 * r * 2 - 0.1, dz);
+      const dg2 = new B(); // build the open door leaf around its hinge
+      for (let k = 0; k < 5; k++) b.box('plank', 0.06, 1.92, 0.205, -0.55 + 0.04, 1.4, dz + 0.1 + k * 0.21);
+      for (const yy of [0.75, 2.05]) b.box('dark', 0.05, 0.12, 0.98, -0.55 - 0.01, yy, dz + 0.52);
+      b.box('dark', 0.05, 0.1, 1.45, -0.55 - 0.01, 1.4, dz + 0.52, 0, 0.98);
+      b.cyl('metal', 0.018, 0.018, 0.16, -0.55 - 0.06, 1.35, dz + 0.9, 0, 0, Math.PI / 2, 8);
+      void dg2;
+      // roof: shake courses on sheathing, fascia + barge boards, rafter tails, ridge cap
+      const rise = 1.5, half = W / 2 + 0.55, slope = Math.atan2(rise, half), len = Math.hypot(rise, half);
+      const rows = lo ? 10 : 6;
+      for (const s of [-1, 1]) {
+        b.box('dark', len + 0.05, 0.05, D + 1.15, s * half / 2, top + rise / 2 + 0.03, 0, 0, 0, -s * slope); // sheathing
+        for (let k = 0; k < rows; k++) {
+          const f = (k + 0.5) / rows, cx = s * half * (1 - f), cy = top + rise * f + 0.1;
+          if (lo) { // individual shakes, staggered, slightly varied
+            const n = 9, wsh = (D + 1.2) / n;
+            for (let j = 0; j < n; j++) { const jo = (k % 2 ? 0.5 : 0) * wsh; const zc = -((D + 1.2) / 2) + wsh * (j + 0.5) + jo; if (zc > (D + 1.2) / 2) continue;
+              b.box('roof', len / rows + 0.2, 0.06 + rand() * 0.025, wsh - 0.025, cx, cy + 0.005 * rand(), zc, 0, 0, -s * slope - 0.03 - rand() * 0.02); }
+          } else b.box('roof', len / rows + 0.18, 0.09, D + 1.2, cx, cy, 0, 0, 0, -s * slope);
+        }
+        b.box('dark', 0.05, 0.2, D + 1.25, s * (half + 0.03), top + 0.03, 0); // fascia
+        for (const e of [-1, 1]) b.box('dark', len + 0.1, 0.2, 0.05, s * half / 2, top + rise / 2 + 0.1, e * (D / 2 + 0.62), 0, 0, -s * slope); // barge boards
+        if (lo) for (let k = 0; k < 6; k++) b.box('dark', 0.5, 0.1, 0.08, s * (W / 2 + 0.2), top - 0.02, -D / 2 + k * (D / 5), 0, 0, -s * slope); // rafter tails
+      }
+      for (const s of [-1, 1]) b.box('dark', 0.36, 0.05, D + 1.3, s * 0.13, top + rise + 0.13, 0, 0, 0, -s * slope); // ridge cap
+      b.cyl('log', 0.14, 0.14, D + 1.3, 0, top + rise + 0.02, 0, Math.PI / 2, 0, 0);
+      // gables: vertical board-and-batten
       const tri = new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, rise)]);
       const tg = new THREE.ExtrudeGeometry(tri, { depth: 0.12, bevelEnabled: false });
       b.add('plank', tg, 0, top, D / 2 - 0.06); b.add('plank', tg, 0, top, -D / 2 - 0.06);
-      // chimney
-      b.box('stone', 0.8, top + rise + 0.6, 0.8, W / 2 - 0.9, (top + rise + 0.6) / 2, -D / 2 + 0.8);
-      // porch + steps
-      b.box('plank', 2.0, 0.12, 1.0, 0, 0.3, D / 2 + 0.8);
+      if (lo) for (const e of [-1, 1]) for (let k = -4; k <= 4; k++) { const x = k * 0.5, hh = rise * (1 - Math.abs(x) / (W / 2)) - 0.05; if (hh > 0.1) b.box('dark', 0.05, hh, 0.04, x, top + hh / 2, e * (D / 2 + 0.08)); }
+      // tapered fieldstone chimney with a cap
+      const chH = top + rise + 0.6, cxm = W / 2 - 0.9, czm = -D / 2 + 0.8;
+      if (lo) { let y = 0; while (y < chH) { const t = y / chH, w = 0.95 - 0.2 * Math.min(1, t * 1.6), hh = 0.18 + rand() * 0.08;
+          for (let k = 0; k < 2; k++) { const o = (rand() - 0.5) * 0.06; b.box('stone', w * (k ? 1 : 0.55) + o, hh - 0.02, w * (k ? 0.55 : 1) - o, cxm + (k ? 0 : w * 0.22 * (Math.floor(y * 7) % 2 ? 1 : -1)), y + hh / 2, czm + (k ? w * 0.22 * (Math.floor(y * 7) % 2 ? -1 : 1) : 0), (rand() - 0.5) * 0.08); }
+          b.box('stone', w - 0.06, hh - 0.01, w - 0.06, cxm, y + hh / 2, czm); y += hh; } }
+      else b.box('stone', 0.8, chH, 0.8, cxm, chH / 2, czm);
+      b.box('stone', 0.92, 0.1, 0.92, cxm, chH + 0.05, czm); b.box('dark', 0.36, 0.06, 0.36, cxm, chH + 0.11, czm);
+      // porch: deck boards on joists, steps, two posts with knee braces carrying a shake lean-to over the door
+      for (let k = 0; k < 6; k++) b.box('plank', 0.33, 0.08, 1.05, -0.84 + k * 0.335, 0.32, D / 2 + 0.75);
+      b.box('dark', 2.1, 0.14, 0.1, 0, 0.22, D / 2 + 1.25);
+      b.box('plank', 1.2, 0.07, 0.3, 0, 0.12, D / 2 + 1.45); b.box('plank', 1.2, 0.07, 0.3, 0, -0.06, D / 2 + 1.7);
+      for (const e of [-1, 1]) { b.cyl('log', 0.07, 0.07, 1.95, e * 0.95, 1.33, D / 2 + 1.18); b.box('dark', 0.06, 0.06, 0.55, e * 0.95, 2.12, D / 2 + 0.95, 0, 0.75); }
+      b.box('log', 2.2, 0.12, 0.12, 0, 2.33, D / 2 + 1.18);
+      b.box('roof', 2.5, 0.07, 1.35, 0, 2.52, D / 2 + 0.72, 0, 0.32);
       // interior: table + bed
       b.box('plank', 1.0, 0.08, 0.7, -1.1, 1.0, -1.2); b.cyl('dark', 0.05, 0.05, 0.6, -1.1, 0.68, -1.2);
       b.box('plank', 0.9, 0.35, 1.9, 1.5, 0.55, -0.9); b.box('sail', 0.85, 0.1, 1.85, 1.5, 0.78, -0.9);
@@ -207,6 +263,10 @@ export function buildStructure(type: StructureType): StructureModel {
       for (const s of [-1, 1]) { b.cyl('dark', 0.1, 0.12, 0.6, s * 0.8, 0.3, L - 0.3); }
       for (let z = 2.5; z < L; z += 2.2) b.cyl('rope', 0.03, 0.03, 2.2, W / 2 + 0.05, 0.75, z - 1.1, Math.PI / 2, 0, 0);
       for (let z = 0.3; z <= L; z += 2.2) b.cyl('log', 0.07, 0.07, 0.9, W / 2 + 0.05, 0.45, z);
+      // rebuilt: stringers under the deck, cross bracing between the piles and cleats on the end
+      for (const s of [-1, 0, 1]) b.box('dark', 0.1, 0.16, L, s * (W / 2 - 0.3), -0.2, L / 2);
+      if (GFX.t >= 1) for (let z = 0.3; z + 2.2 <= L; z += 2.2) for (const s of [-1, 1]) b.box('dark', 0.06, 0.12, 2.6, s * (W / 2 + 0.12), -0.9, z + 1.1, 0, (z / 2.2) % 2 ? 0.55 : -0.55);
+      for (const s of [-1, 1]) b.box('metal', 0.08, 0.06, 0.32, s * (W / 2 - 0.2), 0.07, L - 0.6);
       col.push({ x: 0, y: -0.1, z: L / 2, hx: W / 2, hy: 0.1, hz: L / 2 });
       col.push({ x: W / 2 + 0.05, y: 0.5, z: L / 2, hx: 0.06, hy: 0.5, hz: L / 2 });
       const dg = b.build();

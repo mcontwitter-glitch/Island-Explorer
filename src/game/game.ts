@@ -1,3 +1,5 @@
+import { applyTheme } from '../world/themes';
+import { STORM, setWeather } from '../core/layers';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { Physics } from '../core/physics';
@@ -302,6 +304,8 @@ export class Game {
     q.textContent = 'GFX: ' + QUALITY_LABEL[this.quality];
     q.title = 'Graphics quality (Low / High / Ultra) — click to switch';
     q.addEventListener('click', (e) => { e.stopPropagation(); const nx = QUALITIES[(QUALITIES.indexOf(this.quality) + 1) % QUALITIES.length]; localStorage.setItem('multisea-quality', nx); this.save(); location.reload(); });
+
+    { const wb = document.getElementById('btnweather'); if (wb) { wb.textContent = STORM ? '⛈️' : '☀️'; wb.title = STORM ? 'Weather: storm (tap for clear skies)' : 'Weather: clear (tap for a storm)'; wb.addEventListener('click', (e) => { e.stopPropagation(); this.save(); setWeather(!STORM); }); } }
   }
 
   // ---------------------------------------------------------------- structures
@@ -449,6 +453,7 @@ export class Game {
     const camSurf = waterHeight(this.camera.position.x, this.camera.position.z, t);
     this.env.update(this.camera, pp, camSurf, t);
     this.storm?.update(dt, t, this.camera, pp, this.env.underwater, this.env, this.scene, SCANS);
+    if (!STORM) applyTheme(this.env, this.post, this.scene, this.defs, this.camera.position, this.env.underwater);
     this.audio.underwater(this.env.underwater);
     if (this.post) {
       this.post.setUnderwater(this.env.underwater);

@@ -75,7 +75,7 @@ void main(){
 // ------------------------------------------------------------------ layer 2 / 6: material pass
 /** world-space (triplanar) detail normal + roughness from a scanned set, injected into any standard material that
  *  has no normal map (procedural plants, vertex-coloured props, terrain); close-up ground also gets the scanned albedo */
-const detail = { uDetN: { value: null as THREE.Texture | null }, uDetR: { value: null as THREE.Texture | null }, uDetC: { value: null as THREE.Texture | null }, uDetScale: { value: 0.55 }, uWet: { value: 0 } };
+const detail = { uDetN: { value: null as THREE.Texture | null }, uDetR: { value: null as THREE.Texture | null }, uDetC: { value: null as THREE.Texture | null }, uDetScale: { value: 0.3 }, uWet: { value: 0 } };
 const patched = new WeakSet<THREE.Material>();
 const TRI = '\nvec3 stTri(sampler2D t, vec3 p, vec3 w) { return texture2D(t, p.zy).rgb * w.x + texture2D(t, p.xz).rgb * w.y + texture2D(t, p.xy).rgb * w.z; }\n';
 export const stormStats = { detail: 0, wet: 0, skipped: 0 };
@@ -98,14 +98,14 @@ function patchMaterial(m: THREE.MeshStandardMaterial, ground: boolean) {
   vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
   vec3 bw = pow(abs(nW), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
   vec3 p = vStW * uDetScale;
-  vec2 tX = texture2D(uDetN, p.zy).xy * 2.0 - 1.0, tY = texture2D(uDetN, p.xz).xy * 2.0 - 1.0, tZ = texture2D(uDetN, p.xy).xy * 2.0 - 1.0;
+  vec2 tX = texture2D(uDetN, p.zy, 1.0).xy * 2.0 - 1.0, tY = texture2D(uDetN, p.xz, 1.0).xy * 2.0 - 1.0, tZ = texture2D(uDetN, p.xy, 1.0).xy * 2.0 - 1.0; // +1 mip bias: softer, no sparkle
   vec3 pert = vec3(0.0, tX.y, tX.x) * bw.x + vec3(tY.x, 0.0, tY.y) * bw.y + vec3(tZ.x, tZ.y, 0.0) * bw.z;
   float camD = length(cameraPosition - vStW);
-  float k = ${ground ? '0.9' : '0.6'} * (1.0 - smoothstep(18.0, 60.0, camD));
+  float k = ${ground ? '0.42' : '0.35'} * (1.0 - smoothstep(6.0, 32.0, camD)); // gentle and close-up only: no grain at a distance
   normal = normalize(normal + (viewMatrix * vec4(pert, 0.0)).xyz * k);
   float dr = stTri(uDetR, p, bw).g;
   roughnessFactor = clamp(roughnessFactor * mix(1.0, 0.55 + 0.9 * dr, k), 0.04, 1.0);
-  ${ground ? 'vec3 dc = stTri(uDetC, p * 0.7, bw); float dl = dot(dc, vec3(0.333)); diffuseColor.rgb *= mix(vec3(1.0), clamp(dc / max(dl, 0.05), 0.6, 1.5) * (0.7 + 0.6 * dl), k * 0.55);' : ''}
+  ${ground ? 'vec3 dc = stTri(uDetC, p * 0.7, bw); float dl = dot(dc, vec3(0.333)); diffuseColor.rgb *= mix(vec3(1.0), clamp(dc / max(dl, 0.05), 0.85, 1.15) * (0.9 + 0.2 * dl), k * 0.35);' : ''}
   // rain-wet: water collects on up-facing surfaces
   roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.35, uWet * smoothstep(0.3, 0.9, nW.y));
 }`);
