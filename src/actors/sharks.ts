@@ -6,6 +6,67 @@ import { IslandDef } from '../world/islandgen';
 import { mulberry32 } from '../core/noise';
 import { SHARK_NAMES } from '../game/content';
 import { buildSharkGeometry, SHARK_PIVOT } from './sharkgen';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+
+// CC0 photoreal great white (Grab3D, see public/assets/CREDITS.md): used for Great White and, re-tinted, Bull.
+// Other species fall back to the procedural anatomy in sharkgen.ts.
+const REAL_SP = new Set([0, 4]);
+const realGeo: { hi: THREE.BufferGeometry | null; lo: THREE.BufferGeometry | null; src: THREE.MeshStandardMaterial | null } = { hi: null, lo: null, src: null };
+function bakeGeo(mesh: THREE.Mesh) {
+  mesh.updateWorldMatrix(true, false);
+  const g = new THREE.BufferGeometry(), src = mesh.geometry;
+  for (const k of ['position', 'normal', 'uv']) {
+    const a = src.attributes[k]; if (!a) continue;
+    const out = new Float32Array(a.count * a.itemSize);
+    for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) out[i * a.itemSize + c] = a.getComponent(i, c);
+    g.setAttribute(k, new THREE.BufferAttribute(out, a.itemSize));
+  }
+  if (src.index) g.setIndex(Array.from(src.index.array as ArrayLike<number>));
+  g.applyMatrix4(mesh.matrixWorld);
+  // aU so the swim wave + LOD code work unchanged: along nose=1..tail=0, up from local height, part 0
+  const p = g.attributes.position, U = new Float32Array(p.count * 3), J = new Float32Array(p.count);
+  for (let i = 0; i < p.count; i++) { U[i * 3] = (p.getX(i) + 1.7) / 2.85; U[i * 3 + 1] = 0.5 + p.getY(i) * 2.0; U[i * 3 + 2] = 0; }
+  g.setAttribute('aU', new THREE.BufferAttribute(U, 3)); g.setAttribute('aJ', new THREE.BufferAttribute(J, 1));
+  g.computeBoundingSphere();
+  return g;
+}
+async function loadRealShark(base: string) {
+  try {
+    const ld = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+    const [hi, lo] = await Promise.all(['gw_hi', 'gw_lo'].map(n => ld.loadAsync(base + 'assets/sharks/' + n + '.glb')));
+    const first = (g: { scene: THREE.Object3D }) => { let m: THREE.Mesh | null = null; g.scene.traverse(o => { if (!m && (o as THREE.Mesh).isMesh) m = o as THREE.Mesh; }); return m! as THREE.Mesh; };
+    const mh = first(hi), ml = first(lo);
+    realGeo.hi = bakeGeo(mh); realGeo.lo = bakeGeo(ml); realGeo.src = mh.material as THREE.MeshStandardMaterial;
+  } catch (e) { console.warn('real shark model unavailable, using procedural', e); }
+}
+/** textured material for the scanned-style model, with the same swim wave + uniforms as the procedural one */
+function realSharkMaterial(sp: number) {
+  const m = realGeo.src!.clone();
+  m.metalness = 0; m.roughness = 0.62; m.envMapIntensity = 0.7;
+  if (sp === 4) m.color.set('#c9bfae'); // bull shark: warmer, browner grey
+  const u = { uT: { value: Math.random() * 10 }, uAmp: { value: 1 }, uFreq: { value: 6 }, uJaw: { value: 0 } };
+  (m as any).userData.u = u;
+  m.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT, uAmp, uFreq, uJaw;')
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+float s_ = clamp((1.15 - position.x) / 2.85, 0.0, 1.25);
+float env_ = 0.012 + 0.34 * pow(s_, 1.9);
+float ph_ = uT * uFreq + s_ * 4.4;
+float dw_ = cos(ph_) * 4.4 * uAmp * env_ / 2.85;
+objectNormal = normalize(vec3(objectNormal.x + dw_ * objectNormal.z, objectNormal.y, objectNormal.z));`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+transformed.z += sin(ph_) * uAmp * env_;
+// bite: lower jaw region (ahead of the mouth corner, below the lip) swings down
+float jw_ = uJaw * smoothstep(0.78, 0.9, position.x) * smoothstep(-0.06, -0.11, position.y);
+float k_ = jw_ * 0.22; vec2 pv_ = vec2(0.8, -0.08); vec2 d_ = transformed.xy - pv_;
+transformed.xy = pv_ + vec2(d_.x * cos(k_) + d_.y * sin(k_), -d_.x * sin(k_) + d_.y * cos(k_));`);
+  };
+  m.customProgramCacheKey = () => 'real-shark';
+  return underwaterMaterial(m);
+}
+
 import { GFX } from '../core/quality';
 
 // --- gene palettes (ported from the shark engine)
@@ -28,10 +89,11 @@ interface MeshInfo { sp: number; sex: number; vOff: number; vCount: number; iOff
 const geos = new Map<string, THREE.BufferGeometry>();
 const geosHi = new Map<string, THREE.BufferGeometry>();
 /** smooth, dense close-up version of a shark mesh (built lazily, shared per species+sex) */
-function hiGeo(key: string) { let g = geosHi.get(key); if (!g) { g = buildSharkGeometry(+key.split('-')[0], true); geosHi.set(key, g); } return g; }
+function hiGeo(key: string) { let g = geosHi.get(key); if (!g) { const sp = +key.split('-')[0]; g = realGeo.hi && REAL_SP.has(sp) ? realGeo.hi : buildSharkGeometry(sp, true); geosHi.set(key, g); } return g; }
 export async function loadSharkGeometry(_base: string) {
   // original procedural anatomy (src/actors/sharkgen.ts); low LOD shared per species, hi LOD built lazily
-  for (let sp = 0; sp < 5; sp++) { const g = buildSharkGeometry(sp, false); geos.set(sp + '-0', g); geos.set(sp + '-1', g); }
+  await loadRealShark(_base);
+  for (let sp = 0; sp < 5; sp++) { const g = realGeo.lo && REAL_SP.has(sp) ? realGeo.lo : buildSharkGeometry(sp, false); geos.set(sp + '-0', g); geos.set(sp + '-1', g); }
 }
 
 function sharkMaterial(sp: number, body: THREE.Color, belly: THREE.Color, fin: THREE.Color, pat: number) {
@@ -182,7 +244,7 @@ export class Shark {
     const jit = (c: string, k: number) => new THREE.Color(c).offsetHSL((r() - 0.5) * 0.02, (r() - 0.5) * 0.06, (r() - 0.5) * k);
     const body = jit(REAL[sp][0], 0.06), belly = jit(REAL[sp][1], 0.03), fin = jit(REAL[sp][2], 0.05);
     const pat = sp === 3 ? 2 : 0; void pal; void PAL; void BPAL; void h0; void h1;
-    const mat = sharkMaterial(sp, body, belly, fin, pat);
+    const mat = realGeo.src && REAL_SP.has(sp) ? realSharkMaterial(sp) : sharkMaterial(sp, body, belly, fin, pat);
     this.u = (mat as any).userData.u;
     this.mesh = new THREE.Mesh(geos.get(sp + '-' + sex)!, mat);
     this.mesh.castShadow = false;
@@ -271,7 +333,7 @@ export class Shark {
     this.pos.y += (desiredY - this.pos.y) * Math.min(1, dt * 0.8);
     // animate
     this.jaw = Math.max(0, this.jaw - dt * 2.2);
-    this.u.uJaw.value = this.jaw * 0.9 + (this.state === 'chase' && distP < 10 ? 0.25 : 0) + (sp === 3 ? 0.12 : 0.22);
+    this.u.uJaw.value = this.jaw * 0.9 + (this.state === 'chase' && distP < 10 ? 0.25 : 0) + (REAL_SP.has(sp) && realGeo.src ? 0 : sp === 3 ? 0.12 : 0.22);
     this.u.uAmp.value = this.state === 'chase' ? 1.35 : 1.0;
     this.u.uT.value += dt * (speed / SPECIES_SPEED[sp]) * (this.state === 'chase' ? 1.4 : 1);
     this.group.position.copy(this.pos);

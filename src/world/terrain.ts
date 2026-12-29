@@ -189,11 +189,12 @@ if (wp.y < 0.0) {
   c *= vec3(0.82, 0.9, 0.92) * (1.0 + ca * 1.1 * exp(-depth * 0.09) * smoothstep(0.0, 0.6, depth));
 }
 diffuseColor.rgb = c;
-float wetAll = wet + smoothstep(0.05, -0.4, wp.y);
+float wetAll = wet + smoothstep(0.05, -0.4, wp.y) * (1.0 - smoothstep(-0.6, -2.0, wp.y)); // seabed below the swash zone stays matte
 `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
 roughnessFactor = rough >= 0.0 ? rough : tRough;
 roughnessFactor = mix(roughnessFactor, 0.25, clamp(wetAll, 0.0, 1.0) * 0.8);
+roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.9), smoothstep(-0.8, -2.5, vWPos.y)); // matte seabed
 `)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {

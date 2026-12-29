@@ -23,9 +23,15 @@ credited here as a courtesy. Exact Poly Haven IDs may differ slightly after pack
 
 License: https://creativecommons.org/publicdomain/zero/1.0/
 
+## Grab3D (CC0 1.0, public domain)
+- `sharks/gw_hi.glb`, `sharks/gw_lo.glb` — "Great White Shark" by Grab3D, https://grab3d.com/models/animals/great-white-shark/
+  (light version, 83.5k tris / 1K textures; re-oriented, decimated to ~37.6k / ~5.8k tris and WebP+meshopt compressed with
+  `scripts/blender/process_shark.py` and gltf-transform). Grab3D discloses the base mesh/textures as AI-assisted (Meshy)
+  and cleaned up in Blender. Used for the Great White and, re-tinted, the Bull shark.
+
 ## BIGFOOT404 LLC / MultiSea (proprietary, used with permission of the owner)
 - `lilfoot/king_lil_foot.glb` — King Lil Foot by BIGFOOT#0077 (from `/workspace/3d-studio/avatars/king-lil-foot/`), re-exported with `scripts/blender/export_lilfoot.py`.
-- `sharks/` — MultiSea on-chain shark anatomy (5 species, male/female), exported by `scripts/export-sharks.mjs`.
+- `sharks/sharks.bin|json` — legacy MultiSea on-chain shark anatomy export (no longer loaded; Hammerhead, Blacktip and Whale shark now use the procedural generator in `src/actors/sharkgen.ts`).
 - `nft/` — MultiSea Islands NFT trait data used to generate the islands.
 
 ## Procedural (this repo)
