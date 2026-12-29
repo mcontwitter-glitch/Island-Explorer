@@ -19,10 +19,12 @@ export const WAVE_AMP_SUM = WAVES.reduce((s, w) => s + w.a, 0);
 
 function disp(x: number, z: number, t: number, out: THREE.Vector3) {
   let dx = 0, dy = 0, dz = 0;
+  const q = Math.min(1, Math.max(0, (Math.hypot(x, z) - 230) / 290));
+  const calm = 1 - 0.65 * (1 - q * q * (3 - 2 * q));
   for (const w of WAVES) {
     const f = w.k * (w.dx * x + w.dz * z - w.c * t);
     const cf = Math.cos(f), sf = Math.sin(f);
-    dx += w.dx * w.a * cf; dz += w.dz * w.a * cf; dy += w.a * sf;
+    dx += w.dx * w.a * calm * cf; dz += w.dz * w.a * calm * cf; dy += w.a * calm * sf;
   }
   return out.set(dx, dy, dz);
 }
@@ -75,7 +77,8 @@ void main() {
   float fade = 1.0 - smoothstep(700.0, 2600.0, dist);
   vec3 d = vec3(0.0); vec3 tx = vec3(1.0, 0.0, 0.0); vec3 tz = vec3(0.0, 0.0, 1.0);
   for (int i = 0; i < ${WAVES.length}; i++) {
-    float k = W[i].z, a = A[i] * fade;
+    float homeCalm = 1.0 - smoothstep(230.0, 520.0, length(p.xz));
+    float k = W[i].z, a = A[i] * fade * (1.0 - 0.65 * homeCalm);
     // short waves fade out sooner to avoid aliasing
     a *= 1.0 - smoothstep(60.0 / k, 260.0 / k, dist);
     float f = k * (dot(W[i].xy, p.xz) - W[i].w * uTime);
@@ -112,7 +115,14 @@ void main() {
   vec3 n2 = texture2D(uNormalMap, uv * 0.11 + vec2(-uTime * 0.016, uTime * 0.019)).xyz * 2.0 - 1.0;
   vec3 n3 = texture2D(uNormalMap, uv * 0.012 + vec2(uTime * 0.003, -uTime * 0.002)).xyz * 2.0 - 1.0;
   vec2 dn = (n1.xy * 0.5 + n2.xy * 0.3) * fade * uDetail + n3.xy * 0.45;
+  float homeW = 1.0 - smoothstep(230.0, 520.0, length(vW.xz));
   vec3 N = normalize(vN * vec3(0.7, 1.0, 0.7) + vec3(dn.x, 0.0, dn.y) * (0.24 + 0.08 * fade));
+  if (homeW > 0.0) {
+    vec2 fineR = texture2D(uNormalMap, mat2(0.8, -0.6, 0.6, 0.8) * uv * 0.19 + vec2(uTime * 0.021, -uTime * 0.013)).xy * 2.0 - 1.0;
+    vec2 calmN = dn * 0.34 + fineR * 0.055 * (0.25 + 0.75 * fade);
+    vec3 homeN = normalize(vec3(vN.x * 0.65 + calmN.x, vN.y, vN.z * 0.65 + calmN.y));
+    N = normalize(mix(N, homeN, homeW));
+  }
   // depth from baked terrain height
   vec2 huv = (vW.xz + uWorldHalf) / (2.0 * uWorldHalf);
   float ground = texture2D(uHeightTex, huv).r;
@@ -157,6 +167,14 @@ void main() {
   body += uScatter * sss * (0.6 + 0.4 * fade);
   body *= 0.6 + 0.4 * max(uSunDir.y, 0.0);
   refl *= vec3(0.86, 0.97, 1.04);
+  if (homeW > 0.0) {
+    float hd = 1.0 - exp(-depth * 0.055);
+    vec3 tropical = mix(vec3(0.025, 0.31, 0.25), vec3(0.008, 0.075, 0.115), smoothstep(0.0, 1.0, hd));
+    tropical *= 0.78 + 0.22 * max(uSunDir.y, 0.0);
+    tropical += vec3(0.015, 0.055, 0.045) * sss;
+    body = mix(body, tropical, homeW * 0.85);
+    F = mix(F, 0.045 + 0.94 * pow(1.0 - NdV, 4.0), homeW);
+  }
   vec3 col = mix(body, refl, F * 0.92);
   // sun glint (sharp sparkles near, broad sheen far)
   vec3 H = normalize(uSunDir + V);
@@ -175,6 +193,7 @@ void main() {
   float fnC = texture2D(uNoise, uv * 0.8 + vec2(uTime * 0.03, uTime * 0.01)).g;
   float crest = smoothstep(0.85, 1.05, vCrest + fnB * 0.2) * smoothstep(0.55, 0.8, fnC) * 0.3 * (1.0 - smoothstep(30.0, 160.0, vDist)) * smoothstep(9.0, 2.5, depth); // foam stays at the shoreline
   float foam = clamp(edge + band * 0.95 + crest, 0.0, 1.0);
+  foam = mix(foam, clamp((edge * 0.65 + band * 0.45) * (0.35 + 0.65 * foamTex), 0.0, 1.0), homeW);
   vec3 foamCol = vec3(0.95, 0.98, 1.0) * (0.65 + 0.45 * max(uSunDir.y, 0.0));
   col = mix(col, foamCol, foam * 0.9);
   // transparent at the waterline, opaque deep water
@@ -182,6 +201,13 @@ void main() {
   float shallowTint = 0.66 * smoothstep(0.0, 0.4, depth);
   float alpha = clamp(max(max(absorb * 0.92 + 0.08, shallowTint), F * 0.85) + foam * 0.8, 0.0, 1.0);
   alpha = mix(alpha, max(alpha, 0.97), smoothstep(6.0, 18.0, depth));
+  if (homeW > 0.0) {
+    float clearA = 0.16 + 0.84 * (1.0 - exp(-path * 0.12));
+    clearA = max(clearA, F * 0.97);
+    clearA = clamp(clearA + foam * 0.8, 0.0, 1.0);
+    clearA = mix(clearA, max(clearA, 0.97), smoothstep(10.0, 24.0, depth));
+    alpha = mix(alpha, clearA, homeW);
+  }
   alpha *= smoothstep(0.0, 0.18, depth + 0.03);
   if (any(isnan(col)) || any(isinf(col))) col = uDeep;
   gl_FragColor = vec4(min(col, vec3(48.0)), clamp(alpha, 0.0, 1.0));

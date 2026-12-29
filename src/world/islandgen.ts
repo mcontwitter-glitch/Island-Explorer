@@ -184,7 +184,24 @@ export function sampleIsland(d: IslandDef, x: number, z: number, out: Sample = S
     const cm = smoothstep(0.12, 0.36, b) * smoothstep(0.08, 0.4, t);
     const facets = N.ridged(lx * 0.05 + s, lz * 0.05, 3);
     const crag = cm * (Math.min(R * 0.3, 30) * (0.8 + 0.4 * hills) + facets * 4) * CORE[d.biome];
-    land += mix(crag, terrace(crag, 4.2, 0.2), 0.6);
+    if (d.idx === 0) {
+      // Several broad, irregular limestone masses instead of repeated stacked cliff blocks.
+      const wx = lx + N.fbm(lx * 0.025 + 3.1, lz * 0.025 - 7.4, 2) * 9;
+      const wz = lz + N.fbm(lx * 0.025 - 9.2, lz * 0.025 + 1.7, 2) * 9;
+      const mass = (x: number, z: number, rx: number, rz: number, ht: number) => {
+        const q = Math.hypot((wx - x) / rx, (wz - z) / rz);
+        return ht * (1 - smoothstep(0.55, 1.0, q));
+      };
+      const m1 = mass(-12, -14, 48, 39, 38);
+      const m2 = mass(28, 10, 40, 34, 33);
+      const m3 = mass(-61, 12, 32, 32, 28);
+      let rock = smax(smax(m1, m2, 14), m3, 14);
+      const ribs = N.ridged(wx * 0.075 + 4.0, wz * 0.075 - 2.0, 3);
+      const folds = N.fbm(wx * 0.045 - 11, wz * 0.045 + 8, 3);
+      const km = smoothstep(2, 15, rock);
+      rock += km * ((ribs - 0.35) * 3.0 + folds * 4.0 + N.n2(wx * 0.23, wz * 0.23) * 0.4);
+      land += Math.max(0, rock) * smoothstep(0.02, 0.20, t) + cm * 5;
+    } else land += mix(crag, terrace(crag, 4.2, 0.2), 0.6);
   }
   // coastline: beaches with frequent rocky headlands / cliffs
   const cliffM = smoothstep(0.0, 0.26, N.fbm(lx * 0.009 + s + 21, lz * 0.009 - 7, 3)) * (d.R > 40 ? 1 : 0.5);
@@ -234,6 +251,10 @@ export function surface(d: IslandDef, x: number, z: number, s: Sample, ny: numbe
   let sand = h < 0 ? 1 : smoothstep(1.7 + n1 * 0.8, 0.9 + n1 * 0.5, h) * (1 - rock * 0.8);
   let special = 0;
   if (d.biome === 'Desert') sand = Math.max(sand, (1 - rock) * smoothstep(0.1, 0.5, n1 + 0.6));
+  if (d.idx === 0 && h > 1.5) {
+    // Moss and low tropical growth cover the gentler ledges; steep faces remain exposed rock.
+    rock = smoothstep(0.30, 0.65, slope + n1 * 0.16 - 0.06 * smoothstep(0.0, 0.5, n2));
+  }
   if (d.biome === 'Mountain') special = smoothstep(d.peak * 0.64, d.peak * 0.74, h + n1 * 7) * (1 - rock * 0.55);
   if (d.biome === 'Frozen') special = (1 - rock) * smoothstep(0.6, 1.8, h);
   if (d.biome === 'Slime' || d.biome === 'Lava' || d.biome === 'Diamond') special = s.special * (d.biome === 'Lava' ? 1 : 1 - rock); // slime / prism pools only on flat ground, never painted on cliffs
@@ -305,7 +326,13 @@ function rules(d: IslandDef): Rule[] {
       L('grass', 2.4, 0.4, { hMin: 1.2 }), L('bush', 11, 0.3), L('crystal', 30, 0.45, { slopeMax: 0.7 }), L('boulder', 20, 0.4, { slopeMax: 0.6 })];
     case 'Slime': return [...under, ...beach,
       L('slimetree', 4.2, 0.85, { forest: -0.4, slopeMax: 0.5, s0: 0.95, s1: 1.6 }), L('palm', 5.5, 0.7, { hMin: 0.7, hMax: 90, slopeMax: 0.5, s0: 1.0, s1: 1.45 }), L('slimepod', 9, 0.5), L('mushroom', 7, 0.35),
-      L('bush', 3, 0.5), L('grass', 1.5, 0.8), L('flower', 4, 0.25), L('crystal', 22, 0.55, { slopeMax: 0.6 })];
+      L('bush', 3, 0.5), L('grass', 1.5, 0.8), L('flower', 4, 0.25), L('crystal', 22, 0.55, { slopeMax: 0.6 }),
+      ...(d.idx === 0 ? [
+        L('palm', 5.2, 0.72, { hMin: 1.2, hMax: 75, slopeMax: 0.85, s0: 0.95, s1: 1.5 }),
+        L('oak', 4.8, 0.78, { hMin: 2.0, hMax: 75, slopeMax: 0.72, s0: 1.0, s1: 1.55 }),
+        L('bush', 2.7, 0.60, { hMin: 1.7, hMax: 75, slopeMax: 1.05, s0: 1.2, s1: 2.0 }),
+        L('grass', 2.0, 0.55, { hMin: 3, hMax: 75, slopeMax: 0.65 }),
+      ] : [])];
     case 'Lava': return [...under, ...beach,
       L('deadtree', 7, 0.6, { slopeMax: 0.45, s0: 0.8, s1: 1.5 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
       L('crystal', 18, 0.55, { slopeMax: 0.6 }), L('grass', 3, 0.2), L('boulder', 15, 0.35, { slopeMax: 0.7 })];

@@ -188,6 +188,11 @@ void main(){
     this.sun.target.position.set(fx, focus.y, fz);
     this.sky.position.copy(cam.position); this.clouds.position.copy(cam.position);
     const under = cam.position.y < surfaceY - 0.08;
+    const homeNear = 1 - THREE.MathUtils.smoothstep(Math.hypot(cam.position.x, cam.position.z), 350, 700);
+    this.sun.color.set(0xffe4c4).lerp(new THREE.Color(0xfff1dc), homeNear);
+    this.sun.intensity = 5.2 - 0.7 * homeNear;
+    this.scene.backgroundIntensity = under ? 1.0 : 1.0 - 0.08 * homeNear;
+    this.scene.environmentIntensity = 0.85 - 0.12 * homeNear;
     if (under !== this.underwater) {
       this.underwater = under;
       this.scene.fog = under ? this.fogUnder : this.fogAbove;

@@ -36,8 +36,9 @@ const BIOME_TINT: Record<Biome, [string, string, string, string]> = {
 };
 const ROUGH = [0.92, 0.32, 0.88, 0.82, 0.9, 0.55, 0.72, 0.9, 0.95];
 
-export function makeTerrainMaterial(biome: Biome, detail = true): THREE.MeshStandardMaterial {
+export function makeTerrainMaterial(biome: Biome, detail = true, home = false): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
+  if (home) m.defines = { HOME_ISLAND: 1 };
   const biomeId = BIOME_ID[biome];
   const L = BIOME_LAYERS[biome], T = BIOME_TINT[biome].map(c => new THREE.Color(c));
   m.onBeforeCompile = (sh) => {
@@ -109,6 +110,39 @@ Smp R = triS(uLay.x, wp, gN, 0.16);
   R.c *= 1.12;
   R.c = mix(R.c, R.c * vec3(0.72, 0.7, 0.62), smoothstep(0.55, 0.8, nB.g) * 0.6); // weathering / lichen stains
 }
+#ifdef HOME_ISLAND
+if (rockW > 0.001 && wp.y > -1.0) {
+  // Elongated vertical erosion and irregular ledges, continuous across the whole cliff.
+  vec4 a1 = texture2D(uNoise, vec2(wp.x * 0.021 + wp.z * 0.009, wp.y * 0.0035));
+  vec4 a2 = texture2D(uNoise, vec2(wp.z * 0.025 - wp.x * 0.008 + 0.37, wp.y * 0.0042 + 0.19));
+  float wx = abs(gN.x) / (abs(gN.x) + abs(gN.z) + 0.001);
+  float streak1 = mix(a1.g, a2.g, wx);
+  vec4 f1 = texture2D(uNoise, vec2(wp.x + wp.z * 0.7, wp.y * 0.55) * 0.045 + 0.23);
+  vec4 f2 = texture2D(uNoise, vec2(wp.z - wp.x * 0.6, wp.y * 0.7) * 0.12 + 0.61);
+  float layer = wp.y * 0.105 + (a1.r - 0.5) * 2.8 + (a2.r - 0.5) * 2.0;
+  float bed = abs(fract(layer) - 0.5);
+  float seam = 1.0 - smoothstep(0.015, 0.10, bed);
+  float crack = 1.0 - smoothstep(0.0, 0.045, abs(f1.g - 0.5));
+  float relief = (streak1 * 1.25 + f1.r * 0.6 - seam * 0.12) / (1.0 + viewDist * 0.004);
+  // Surface-gradient bump mapping without needing UVs or tangents.
+  vec3 dpdx = dFdx(wp), dpdy = dFdy(wp);
+  vec3 r1 = cross(dpdy, gN), r2 = cross(gN, dpdx);
+  float det = dot(dpdx, r1);
+  vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
+  vec3 bump = abs(det) * gN - grad;
+  vec3 baseN = length(bump) > 1e-12 ? normalize(bump) : gN;
+  Smp fine = triS(uLay.x, wp, gN, 0.11);
+  Smp broad = triS(uLay.x, wp + vec3(13.0, 7.0, 3.0), gN, 0.035);
+  float lum = dot(mix(fine.c, broad.c, 0.45), vec3(0.3, 0.59, 0.11));
+  vec3 stone = mix(vec3(0.115, 0.105, 0.088), vec3(0.30, 0.265, 0.215), smoothstep(0.22, 0.78, streak1 * 0.65 + f1.r * 0.35));
+  stone *= clamp(0.55 + lum * 2.4, 0.55, 1.65);
+  stone *= 1.0 - 0.10 * crack - 0.12 * seam;
+  stone *= mix(0.72, 1.0, smoothstep(0.0, 2.5, wp.y));
+  R.c = stone;
+  R.n = normalize(baseN + (fine.n - gN) * 0.65 + (broad.n - gN) * 0.8);
+  R.h = clamp(0.25 + f1.r * 0.35 + f2.g * 0.3, 0.0, 1.0);
+}
+#endif
 Smp G = topS(uLay.y, wp.xz, 0.42, anti);
 { Smp G2 = topS(uLay.y, wp.xz, 1.6, anti); G.c = mix(G.c, G.c * (0.7 + 0.6 * G2.c / max(0.05, dot(G2.c, vec3(0.33)))), 0.35); G.n = normalize(G.n + (G2.n - vec3(0.0, 1.0, 0.0)) * 0.6); }
 // natural (less saturated, slightly olive) meadow colour
@@ -131,6 +165,15 @@ float dirt = meadow * smoothstep(0.55, 0.8, nA.b * 0.8 + nB.g * 0.35);
 Smp M = topS(4.0, wp.xz, 0.28, anti);
 M.c = mix(vec3(dot(M.c, vec3(0.3, 0.59, 0.11))), M.c, 0.8) * vec3(0.92, 1.0, 0.78);
 float mossW = meadow * rockW * smoothstep(0.62, 0.9, gN.y + (nB.g - 0.5) * 0.3) * step(0.8, wp.y);
+#ifdef HOME_ISLAND
+  vec4 hang = texture2D(uNoise, vec2((wp.x - wp.z) * 0.035, wp.y * 0.006) + 0.43);
+  float hangingMoss = smoothstep(0.49, 0.64, hang.g + (nB.r - 0.5) * 0.22) * smoothstep(0.12, 0.40, gN.y);
+  mossW = max(smoothstep(0.43, 0.78, gN.y + (hang.r - 0.5) * 0.32), hangingMoss * 0.88) * rockW * step(0.8, wp.y);
+  M.c = mix(M.c, G.c * vec3(0.65, 0.85, 0.52), 0.55) * 1.35;
+  G.c = mix(vec3(dot(G.c, vec3(0.3, 0.59, 0.11))), G.c, 1.0) * vec3(0.78, 0.98, 0.65);
+  F.c *= vec3(0.58, 0.72, 0.42);
+  dirt *= 0.25;
+#endif
 // height-based blend
 float wr = rockW * (1.0 - mossW), wg = grassW * (1.0 - dirt), wf = grassW * dirt, ws = sandW * (1.0 - wet), ww = sandW * wet, wx = spW, wm = rockW * mossW;
 float hr = wr + R.h, hg = wg + G.h, hf = wf + F.h, hs = ws + S.h, hw = ww + W.h, hx = wx + X.h, hm = wm + M.h;
@@ -216,7 +259,7 @@ roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.9), smoothstep(-0.
 }
 #include <aomap_fragment>`);
   };
-  m.customProgramCacheKey = () => 'terrain-v6' + (detail ? 'd' : '');
+  m.customProgramCacheKey = () => 'terrain-v6' + (detail ? 'd' : '') + (home ? '-home' : '');
   return m;
 }
 
@@ -275,7 +318,7 @@ export class Terrain {
   levelsN: number[];
   constructor(public defs: IslandDef[], private pool: WorkerPool, private physics: Physics, mobile: boolean) {
     this.levelsN = mobile ? [256, 112, 40] : GFX.t >= 2 ? [832, 256, 72] : [640, 192, 64];
-    this.islands = defs.map(def => ({ def, mat: makeTerrainMaterial(def.biome), land: [null, null, null], level: -1, pending: new Set(), skirt: null, collider: null, colliderLevel: 9, lastUsed0: 0 }));
+    this.islands = defs.map(def => ({ def, mat: makeTerrainMaterial(def.biome, true, def.idx === 0), land: [null, null, null], level: -1, pending: new Set(), skirt: null, collider: null, colliderLevel: 9, lastUsed0: 0 }));
     const T = this.texSize;
     const hd = new Uint16Array(T * T).fill(THREE.DataUtils.toHalfFloat(-80));
     this.heightTex = new THREE.DataTexture(hd, T, T, THREE.RedFormat, THREE.HalfFloatType);

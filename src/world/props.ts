@@ -193,6 +193,8 @@ export class Props {
 
   /** steep faces of the rocky core dressed with a CC0 cliff-face mesh (Grab3D), sunk into the heightfield */
   private addCliffs(def: IslandDef, g: THREE.Group) {
+    // Home island cliffs are continuous, eroded terrain, with matching heightfield collision.
+    if (def.idx === 0) return;
     const src = A.models.cliff_g; if (!src) return;
     const lod = src[Math.min(def.idx === 0 ? 0 : 1, src.length - 1)];
     const geo = cg('cliff-' + (def.idx === 0 ? 0 : 1), () => fitted(lod, 1, false));
@@ -255,7 +257,10 @@ export class Props {
           high.setMatrixAt(i, _m); low?.setMatrixAt(i, _m); lod2?.setMatrixAt(i, _m);
           if (tint) {
             const t = tint(def, rnd);
-            if (t) { _c.set(t); if (kind === 'grass' || kind === 'bush' || kind === 'rock' || kind === 'boulder') _c.offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.08); high.setColorAt(i, _c); low?.setColorAt(i, _c); lod2?.setColorAt(i, _c); }
+            if (t) { _c.set(t); if (def.idx === 0 && (kind === 'palm' || kind === 'oak' || kind === 'slimetree' || kind === 'bush')) {
+                const v = 0.5 + 0.5 * Math.sin(x * 0.071 + z * 0.053 + ry);
+                _c.setRGB(0.48 + 0.16 * v, 0.62 + 0.17 * v, 0.35 + 0.13 * v);
+              } if (kind === 'grass' || kind === 'bush' || kind === 'rock' || kind === 'boulder') _c.offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.08); high.setColorAt(i, _c); low?.setColorAt(i, _c); lod2?.setColorAt(i, _c); }
           }
           if (K.harvest) {
             const node: HarvestNode = { island: def.idx, kind, meshes: [high, low, lod2].filter(Boolean) as THREE.InstancedMesh[], index: i, pos: new THREE.Vector3(x, y, z), scale: sc, respawnAt: 0, matrix: _m.clone(), collider: null };
