@@ -52,10 +52,10 @@ export const waterUniforms = {
   uWorldHalf: { value: 3400 },
   uSunDir: { value: new THREE.Vector3(0.5, 0.5, 0.3).normalize() },
   uSunColor: { value: new THREE.Color(1, 0.95, 0.85) },
-  uDeep: { value: new THREE.Color('#06356e') },
-  uShallow: { value: new THREE.Color('#22b8bc') },
-  uScatter: { value: new THREE.Color('#38e6d2') },
-  uUnderColor: { value: new THREE.Color('#0b4f5f') },
+  uDeep: { value: new THREE.Color('#032440') },
+  uShallow: { value: new THREE.Color('#2a9a96') },
+  uScatter: { value: new THREE.Color('#2aa898') },
+  uUnderColor: { value: new THREE.Color('#0a4250') },
   uDetail: { value: 1.0 },
   uRefl: { value: null as THREE.Texture | null },
   uReflMat: { value: new THREE.Matrix4() },
@@ -111,8 +111,8 @@ void main() {
   vec3 n1 = texture2D(uNormalMap, uv * 0.045 + vec2(uTime * 0.012, uTime * 0.007)).xyz * 2.0 - 1.0;
   vec3 n2 = texture2D(uNormalMap, uv * 0.11 + vec2(-uTime * 0.016, uTime * 0.019)).xyz * 2.0 - 1.0;
   vec3 n3 = texture2D(uNormalMap, uv * 0.012 + vec2(uTime * 0.003, -uTime * 0.002)).xyz * 2.0 - 1.0;
-  vec2 dn = (n1.xy * 0.5 + n2.xy * 0.3) * fade * uDetail + n3.xy * 0.3;
-  vec3 N = normalize(vN + vec3(dn.x, 0.0, dn.y) * (0.32 + 0.12 * fade));
+  vec2 dn = (n1.xy * 0.5 + n2.xy * 0.3) * fade * uDetail + n3.xy * 0.45;
+  vec3 N = normalize(vN + vec3(dn.x, 0.0, dn.y) * (0.42 + 0.1 * fade));
   // depth from baked terrain height
   vec2 huv = (vW.xz + uWorldHalf) / (2.0 * uWorldHalf);
   float ground = texture2D(uHeightTex, huv).r;

@@ -51,7 +51,7 @@ export async function loadSharkGeometry(base: string) {
 }
 
 function sharkMaterial(sp: number, body: THREE.Color, belly: THREE.Color, fin: THREE.Color, pat: number) {
-  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.36, metalness: 0.0, envMapIntensity: 1.0 });
+  const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0.0, envMapIntensity: 0.8 });
   const u = {
     uT: { value: Math.random() * 10 }, uAmp: { value: 1 }, uFreq: { value: 6 }, uJaw: { value: 0 },
     uBody: { value: body }, uBelly: { value: belly }, uFin: { value: fin }, uPat: { value: pat }, uSp: { value: sp },
@@ -180,10 +180,11 @@ export class Shark {
   constructor(public sp: number, public sex: number, public home: IslandDef, seed: number) {
     const r = mulberry32(seed);
     const [h0, h1] = SPECIES_HUE[sp];
-    const body = pal(PAL, h0 + r() * (h1 - h0), 6 + r() * 6, 5 + r() * 6, 0.78, 0.5);
-    const belly = pal(BPAL, r() * 255, 4 + r() * 6, 8 + r() * 6, 0.86, 0.18);
-    const fin = pal(PAL, h0 + r() * (h1 - h0), 6 + r() * 6, 4 + r() * 6, 0.7, 0.5);
-    const pat = sp === 3 ? 2 : r() < 0.75 ? 0 : [1, 3, 5, 2][Math.floor(r() * 4)];
+    // photoreal species colouring (field-guide references): dorsal / belly / fin, small natural variation
+    const REAL: [string, string, string][] = [['#59646c', '#e6e4dc', '#4d575e'], ['#6b6f63', '#dcdad0', '#60645a'], ['#8a8174', '#e8e2d4', '#7a7266'], ['#3b4652', '#d8dcd8', '#36404a'], ['#666761', '#dedcd2', '#5a5b55']];
+    const jit = (c: string, k: number) => new THREE.Color(c).offsetHSL((r() - 0.5) * 0.02, (r() - 0.5) * 0.06, (r() - 0.5) * k);
+    const body = jit(REAL[sp][0], 0.06), belly = jit(REAL[sp][1], 0.03), fin = jit(REAL[sp][2], 0.05);
+    const pat = sp === 3 ? 2 : 0; void pal; void PAL; void BPAL; void h0; void h1;
     const mat = sharkMaterial(sp, body, belly, fin, pat);
     this.u = (mat as any).userData.u;
     this.mesh = new THREE.Mesh(geos.get(sp + '-' + sex)!, mat);

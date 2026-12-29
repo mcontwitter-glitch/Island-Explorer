@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { broadleafGeo } from '../world/hdgeo';
 import { treeMaterials } from '../world/props';
 import { GFX } from '../core/quality';
+import { pbrMaterial, A, fitted } from '../world/assets';
 
 function canvasTex(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void, repeat = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -47,27 +48,46 @@ export function structureMaterials() {
     x.strokeStyle = '#12a5b8'; x.lineWidth = 8; x.beginPath(); x.moveTo(40, 205); for (let i = 0; i <= 8; i++) x.quadraticCurveTo(40 + i * 22 + 11, 195 + (i % 2 ? 10 : -10), 40 + (i + 1) * 22, 205); x.stroke();
   });
   MATS = {
-    plank: new THREE.MeshStandardMaterial({ map: plank, roughness: 0.82 }),
-    log: new THREE.MeshStandardMaterial({ map: log, roughness: 0.88 }),
-    roof: new THREE.MeshStandardMaterial({ map: shingle, roughness: 0.88 }),
+    // photoreal CC0 wood / thatch scans (Poly Haven); UVs are box-projected in metres per part (see B.add)
+    plank: pbrMaterial('roughwood', { color: 0xe8ddd0 }),
+    log: pbrMaterial('bark', { color: 0xd0c4b4 }),
+    roof: pbrMaterial('thatch', { color: 0xf0e4d0 }),
     stone: new THREE.MeshStandardMaterial({ map: stone, roughness: 0.95 }),
     sail: new THREE.MeshStandardMaterial({ map: sail, roughness: 0.8, side: THREE.DoubleSide }),
-    dark: new THREE.MeshStandardMaterial({ color: '#3a2618', roughness: 0.9 }),
+    dark: pbrMaterial('roughwood', { color: 0x6a5240 }),
     glass: new THREE.MeshStandardMaterial({ color: '#ffd68a', emissive: '#ffb04a', emissiveIntensity: 0.9, roughness: 0.2 }),
     rope: new THREE.MeshStandardMaterial({ color: '#c8b07a', roughness: 1 }),
     crystal: new THREE.MeshStandardMaterial({ color: '#9fe8ff', emissive: '#5ad0ff', emissiveIntensity: 2.4, roughness: 0.1 }),
-    hull: new THREE.MeshStandardMaterial({ map: plank, color: '#c8b8a8', roughness: 0.7 }),
-    trim: new THREE.MeshStandardMaterial({ color: '#12a5b8', roughness: 0.5 }),
+    hull: pbrMaterial('planks', { color: 0xe0d4c4 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#2f5a62', roughness: 0.62 }),
   };
   return MATS;
 }
 
+/** metres per texture tile for the PBR materials */
+const BOXUV: Record<string, number> = { plank: 1.1, log: 1.2, roof: 1.6, dark: 1.1 };
+/** box-project UVs in part-local space, grain running along the part's longest axis */
+function boxUV(g: THREE.BufferGeometry, tile: number) {
+  g.computeBoundingBox(); const sz = new THREE.Vector3(); g.boundingBox!.getSize(sz);
+  const p = g.attributes.position, n = g.attributes.normal; const uv = new Float32Array(p.count * 2);
+  const ax = [sz.x, sz.y, sz.z];
+  for (let i = 0; i < p.count; i++) {
+    const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i)), nz = Math.abs(n.getZ(i));
+    const c = [p.getX(i), p.getY(i), p.getZ(i)];
+    const d = nx >= ny && nx >= nz ? 0 : ny >= nz ? 1 : 2;
+    let [a, b] = [0, 1, 2].filter(k => k !== d);
+    if (ax[b] > ax[a]) [a, b] = [b, a];
+    uv[i * 2] = c[a] / tile; uv[i * 2 + 1] = c[b] / tile;
+  }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
 class B {
   parts = new Map<string, THREE.BufferGeometry[]>();
   add(mat: string, g: THREE.BufferGeometry, x = 0, y = 0, z = 0, ry = 0, rx = 0, rz = 0) {
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), new THREE.Vector3(1, 1, 1));
     let gg = g.index ? g.toNonIndexed() : g.clone();
     for (const k of Object.keys(gg.attributes)) if (!['position', 'normal', 'uv'].includes(k)) gg.deleteAttribute(k);
+    const tile = BOXUV[mat]; if (tile && gg.attributes.normal) boxUV(gg, tile);
     gg.applyMatrix4(m);
     if (!this.parts.has(mat)) this.parts.set(mat, []);
     this.parts.get(mat)!.push(gg);
@@ -195,9 +215,9 @@ export function buildStructure(type: StructureType): StructureModel {
       b.add('plank', new THREE.BoxGeometry(1.3, 0.12, rampLen), mx, Hd / 2, mz, yaw, ang, 0);
       for (let k = 0; k < 9; k++) { const t = k / 8; b.box('dark', 1.35, 0.05, 0.06, rx * (deckR - 0.2 + run * (1 - t)), Hd * t + 0.08, rz * (deckR - 0.2 + run * (1 - t)), yaw); }
       // canopy above
-      const can = broadleafGeo(0, 'green', 11).clone(); can.scale(1.9, 1.55, 1.9); can.translate(0, 1.6, 0);
+      const tm = A.models.tree_a[0]; const can = fitted(tm, 10.5); can.translate(0, -0.2, 0);
       const g = b.build();
-      const canMesh = new THREE.Mesh(can, treeMaterials());
+      const canMesh = new THREE.Mesh(can, tm.mats);
       canMesh.castShadow = true; g.add(canMesh);
       col.push({ x: 0, y: 3, z: 0, hx: 0.85, hy: 3, hz: 0.85 });
       col.push({ x: 0, y: Hd, z: 0, hx: deckR * 0.75, hy: 0.09, hz: deckR * 0.75, ry: Math.PI / 8 });

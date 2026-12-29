@@ -11,8 +11,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   vec3 c = max(inputColor.rgb, 0.0);
   float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
   // split toning: teal shadows, warm golden highlights
-  vec3 shadowT = mix(vec3(0.88, 1.0, 1.05), vec3(0.85, 1.0, 1.1), uUnder);
-  vec3 highT = mix(vec3(1.06, 1.0, 0.9), vec3(0.95, 1.04, 1.05), uUnder);
+  vec3 shadowT = mix(vec3(0.99, 1.0, 1.01), vec3(0.9, 1.0, 1.06), uUnder);
+  vec3 highT = mix(vec3(1.01, 1.0, 0.99), vec3(0.97, 1.02, 1.03), uUnder);
   c *= mix(shadowT, highT, smoothstep(0.04, 0.6, l));
   // contrast around mid grey (in log-ish space) + saturation boost
   c = pow(c / 0.2, vec3(uContrast)) * 0.2;
@@ -22,7 +22,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 }`;
 export class GradeEffect extends Effect {
   constructor() {
-    super('GradeEffect', GRADE_FRAG, { blendFunction: BlendFunction.NORMAL, uniforms: new Map<string, THREE.Uniform>([['uUnder', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.16)], ['uContrast', new THREE.Uniform(1.06)]]) });
+    super('GradeEffect', GRADE_FRAG, { blendFunction: BlendFunction.NORMAL, uniforms: new Map<string, THREE.Uniform>([['uUnder', new THREE.Uniform(0)], ['uSat', new THREE.Uniform(1.1)], ['uContrast', new THREE.Uniform(1.08)]]) });
   }
   set under(v: number) { this.uniforms.get('uUnder')!.value = v; }
 }
@@ -42,9 +42,9 @@ export class Post {
     this.composer.addPass(new RenderPass(scene, camera));
     if (quality !== 'low') {
       const ao = new N8AOPostPass(scene, camera, innerWidth, innerHeight);
-      ao.configuration.aoRadius = 2.2;
+      ao.configuration.aoRadius = 1.6;
       ao.configuration.distanceFalloff = 1.2;
-      ao.configuration.intensity = 2.4;
+      ao.configuration.intensity = 2.0;
       ao.configuration.halfRes = !ultra;
       ao.configuration.depthAwareUpsampling = true;
       ao.configuration.gammaCorrection = false;
@@ -53,14 +53,14 @@ export class Post {
       this.ao = ao;
       this.composer.addPass(ao);
     }
-    this.bloom = new BloomEffect({ luminanceThreshold: 0.92, luminanceSmoothing: 0.35, intensity: ultra ? 0.7 : 0.6, mipmapBlur: true, radius: 0.8 });
+    this.bloom = new BloomEffect({ luminanceThreshold: 1.1, luminanceSmoothing: 0.3, intensity: ultra ? 0.4 : 0.35, mipmapBlur: true, radius: 0.8 });
     const effects: Effect[] = [this.bloom];
     if (quality !== 'low') {
       this.dof = new DepthOfFieldEffect(camera, { focusDistance: 8, focusRange: 30, bokehScale: ultra ? 1.4 : 1.2, resolutionScale: 0.5 });
       (this.dof as any).target = this.focus;
       effects.push(this.dof);
     }
-    effects.push(new ToneMappingEffect({ mode: ToneMappingMode.ACES_FILMIC }), this.grade, new VignetteEffect({ darkness: 0.42, offset: 0.3 }));
+    effects.push(new ToneMappingEffect({ mode: ToneMappingMode.AGX }), this.grade, new VignetteEffect({ darkness: 0.28, offset: 0.35 }));
     // DOF must not share a pass with convolution effects that read neighbouring pixels
     if (this.dof) {
       this.composer.addPass(new EffectPass(camera, this.bloom));

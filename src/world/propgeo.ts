@@ -270,17 +270,17 @@ export function slimePodGeo() {
     const raw = blob(r, 6, 0.12, 2, i, 0.8);
     const { g } = withDisp(raw);
     g.translate(i ? (rnd() - 0.5) * 1.4 : 0, r * 0.7, i ? (rnd() - 0.5) * 1.4 : 0);
-    parts.push(prep(g, (p, n) => lerp3(srgb('#4fbf10'), srgb('#d4ff5a'), n.y * 0.5 + 0.5)));
+    parts.push(prep(g, (p, n) => lerp3(srgb('#2c4a0c'), srgb('#7a9a2a'), n.y * 0.5 + 0.5)));
   }
   return merge(parts);
 }
 
 export function mushroomGeo() {
-  const stem = new THREE.CylinderGeometry(0.12, 0.18, 0.9, 20, 4); stem.translate(0, 0.45, 0);
-  const cap = new THREE.SphereGeometry(0.55, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 0.6, 1); cap.translate(0, 0.85, 0);
+  const stem = new THREE.CylinderGeometry(0.07, 0.1, 0.5, 20, 4); stem.translate(0, 0.25, 0);
+  const cap = new THREE.SphereGeometry(0.28, 40, 16, 0, Math.PI * 2, 0, Math.PI / 2); cap.scale(1, 0.55, 1); cap.translate(0, 0.47, 0);
   return merge([prep(ni(stem), () => srgb('#efe8d8')), prep(ni(cap), (p) => {
     const s = N.n3(p.x * 6, p.y * 6, p.z * 6);
-    return lerp3(srgb('#9a24d0'), srgb('#fff4e0'), Math.min(1, Math.max(0, (s - 0.3) * 2.5)));
+    return lerp3(srgb('#7a4a2a'), srgb('#c8a47a'), Math.min(1, Math.max(0, (s - 0.2) * 1.6)));
   })]);
 }
 

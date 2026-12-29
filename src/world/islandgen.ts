@@ -270,7 +270,7 @@ function rules(d: IslandDef): Rule[] {
   const L = (k: PropKind, cell: number, p: number, o: Partial<Rule> = {}): Rule => ({ kind: k, cell, p, hMin: 1.6, hMax: 400, slopeMax: 0.32, s0: 0.8, s1: 1.25, landOnly: true, ...o });
   switch (d.biome) {
     case 'Mountain': return [...under, ...beach,
-      L('pine', 6.5, 0.85, { forest: 0.05, hMax: d.peak * 0.68, s0: 0.75, s1: 1.4 }), L('oak', 12, 0.5, { forest: -0.15, hMax: 30, s0: 0.8, s1: 1.3 }),
+      L('pine', 7.5, 0.8, { forest: 0.08, hMin: 9, hMax: d.peak * 0.68, s0: 0.75, s1: 1.3 }), L('oak', 11, 0.55, { forest: -0.15, hMax: 30, s0: 0.8, s1: 1.3 }), L('palm', 10, 0.55, { hMin: 0.7, hMax: 7, s0: 0.85, s1: 1.2 }),
       L('bush', 4.2, 0.4, { forest: -0.25 }), L('grass', 1.3, 0.85, { hMax: d.peak * 0.62 }), L('flower', 3, 0.3, { hMax: 25 }), L('crystal', 26, 0.55, { slopeMax: 0.6, s0: 0.8, s1: 1.6 })];
     case 'Frozen': return [...under, ...beach,
       L('snowpine', 7, 0.8, { forest: 0.0, s0: 0.75, s1: 1.35 }), L('icespike', 11, 0.45, { slopeMax: 0.5, s0: 0.7, s1: 1.6 }),
@@ -279,13 +279,13 @@ function rules(d: IslandDef): Rule[] {
       L('palm', 9, 0.6, { hMin: 0.6, hMax: 8, forest: -0.05, s0: 0.85, s1: 1.25 }), L('cactus', 10, 0.5, { hMin: 2, s0: 0.7, s1: 1.4 }),
       L('grass', 3.2, 0.4, { hMin: 1.2 }), L('bush', 11, 0.3), L('crystal', 30, 0.45, { slopeMax: 0.7 }), L('boulder', 20, 0.4, { slopeMax: 0.6 })];
     case 'Slime': return [...under, ...beach,
-      L('slimetree', 8, 0.75, { forest: 0.0, s0: 0.75, s1: 1.4 }), L('slimepod', 9, 0.5), L('mushroom', 7, 0.35),
+      L('slimetree', 8, 0.75, { forest: 0.0, s0: 0.75, s1: 1.4 }), L('palm', 11, 0.5, { hMin: 0.7, hMax: 6, s0: 0.85, s1: 1.2 }), L('slimepod', 9, 0.5), L('mushroom', 7, 0.35),
       L('bush', 4.5, 0.4), L('grass', 1.3, 0.8), L('flower', 4, 0.25), L('crystal', 22, 0.55, { slopeMax: 0.6 })];
     case 'Lava': return [...under, ...beach,
       L('deadtree', 11, 0.55, { s0: 0.8, s1: 1.4 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
       L('crystal', 18, 0.55, { slopeMax: 0.6 }), L('grass', 4, 0.2), L('boulder', 15, 0.35, { slopeMax: 0.7 })];
     case 'Diamond': return [...under, ...beach,
-      L('crystaltree', 9, 0.65, { forest: 0.0, s0: 0.8, s1: 1.3 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }),
+      L('crystaltree', 9, 0.65, { forest: 0.0, s0: 0.8, s1: 1.3 }), L('palm', 11, 0.5, { hMin: 0.7, hMax: 6, s0: 0.85, s1: 1.2 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }),
       L('grass', 1.6, 0.6), L('flower', 3, 0.45), L('bush', 8, 0.3)];
   }
 }
@@ -320,12 +320,12 @@ export function scatter(d: IslandDef): Partial<Record<PropKind, Float32Array>> {
   }
   if (d.extra === 'Floating Rocks') {
     const arr = (out.floatrock ||= []);
-    const n = 4 + Math.floor(d.R / 25);
+    const n = 2 + Math.floor(d.R / 60);
     for (let k = 0; k < n; k++) {
       const a = rnd() * Math.PI * 2, rr = d.R * (0.3 + rnd() * 0.9);
       const x = d.cx + Math.cos(a) * rr, z = d.cz + Math.sin(a) * rr;
       const h = Math.max(0, islandHeight(d, x, z));
-      arr.push(x, h + 14 + rnd() * 26, z, rnd() * 6.28, 1.2 + rnd() * 2.6);
+      arr.push(x, h + 10 + rnd() * 14, z, rnd() * 6.28, 0.8 + rnd() * 1.2);
     }
   }
   const res: Partial<Record<PropKind, Float32Array>> = {};

@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { A } from './assets';
 import { waterUniforms } from './water';
 import { CAUSTIC_GLSL } from '../core/textures';
 
-export const SUN_ELEV = 19, SUN_AZ = 215;
-export const ABOVE_FOG = new THREE.Color('#b2cad8');
-export const UNDER_FOG = new THREE.Color('#0f7591');
+// matches the sun in the Poly Haven 'kloofendal_48d_partly_cloudy_puresky' HDRI (u=0.595, v=0.234)
+export const SUN_ELEV = 47.9, SUN_AZ = 55.8;
+export const ABOVE_FOG = new THREE.Color('#bccbd6');
+export const UNDER_FOG = new THREE.Color('#0e6276');
 export function sunDirection() { return new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_ELEV), THREE.MathUtils.degToRad(SUN_AZ)); }
 
 /** stylised cumulus cloud dome (also baked into the reflection cube) */
@@ -74,9 +75,9 @@ if (uCamAbove > 0.5) {
   float below = max(-vUwPos.y, 0.0);
   vec3 Vv = normalize(cameraPosition - vUwPos);
   float path = below / max(Vv.y, 0.06);
-  float k = 1.0 - exp(-path * 0.22);
-  k = max(k, 0.22 * smoothstep(0.0, 0.3, below));
-  vec3 body = mix(uShallow, uDeep, 0.6) * 0.8;
+  float k = 1.0 - exp(-path * 0.3);
+  k = max(k, 0.3 * smoothstep(0.0, 0.3, below));
+  vec3 body = mix(uShallow, uDeep, 0.72) * 0.62;
   gl_FragColor.rgb = mix(gl_FragColor.rgb, body, k);
   // let the already-drawn water surface (reflections, glints) show through at grazing angles
   float Fr = 0.02 + 0.98 * pow(1.0 - clamp(Vv.y, 0.0, 1.0), 5.0);
@@ -90,7 +91,7 @@ if (uCamAbove > 0.5) {
 }
 
 export class Environment {
-  sky: Sky;
+  sky: THREE.Object3D;
   sun = new THREE.DirectionalLight(0xffe0b4, 3.6);
   hemi = new THREE.HemisphereLight(0xb4dcff, 0x56603c, 0.75);
   clouds: THREE.Mesh;
@@ -102,47 +103,29 @@ export class Environment {
   fogAbove = new THREE.FogExp2(ABOVE_FOG.getHex(), 0.00042);
   fogUnder = new THREE.FogExp2(UNDER_FOG.getHex(), 0.028);
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, shadowSize: number) {
-    this.sky = new Sky();
-    this.sky.scale.setScalar(20000);
-    const u = this.sky.material.uniforms;
-    u.turbidity.value = 2.6; u.rayleigh.value = 1.9; u.mieCoefficient.value = 0.0022; u.mieDirectionalG.value = 0.86;
-    const phi = THREE.MathUtils.degToRad(90 - SUN_ELEV), theta = THREE.MathUtils.degToRad(SUN_AZ);
-    this.sunDir.setFromSphericalCoords(1, phi, theta);
-    u.sunPosition.value.copy(this.sunDir);
-    const tameSky = (s: Sky) => { s.material.fragmentShader = s.material.fragmentShader.replace('gl_FragColor = vec4( texColor, 1.0 );', 'gl_FragColor = vec4( texColor * vec3(0.66, 0.7, 0.76), 1.0 );'); if (s.material.uniforms.cloudCoverage) s.material.uniforms.cloudCoverage.value = 0.0; };
-    tameSky(this.sky);
-    scene.add(this.sky);
-    this.clouds = makeClouds(this.sunDir); scene.add(this.clouds);
+    // photographic HDRI sky (Poly Haven CC0, sun clamped out of the IBL; the directional light is the sun)
+    this.sky = new THREE.Group();
+    this.sunDir.copy(sunDirection());
+    this.clouds = new THREE.Mesh();
     waterUniforms.uSunDir.value.copy(this.sunDir);
-
     this.sun.castShadow = shadowSize > 0;
     if (shadowSize > 0) {
       this.sun.shadow.mapSize.set(shadowSize, shadowSize);
-      const c = this.sun.shadow.camera; c.left = -90; c.right = 90; c.top = 90; c.bottom = -90; c.near = 1; c.far = 600;
-      this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.45; this.sun.shadow.radius = 3; this.sun.shadow.blurSamples = 12;
+      const c = this.sun.shadow.camera; c.left = -70; c.right = 70; c.top = 70; c.bottom = -70; c.near = 1; c.far = 700;
+      this.sun.shadow.bias = -0.00025; this.sun.shadow.normalBias = 0.35; this.sun.shadow.radius = 4; this.sun.shadow.blurSamples = 16;
     }
-    scene.add(this.sun, this.sun.target, this.hemi);
+    this.sun.color.set(0xfff1df); this.sun.intensity = 4.2;
+    this.hemi.intensity = 0.0;
+    scene.add(this.sun, this.sun.target);
     scene.fog = this.fogAbove;
-
-    // sky cube for water reflections + PMREM environment for PBR materials
-    this.cubeRT = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-    const cubeCam = new THREE.CubeCamera(1, 30000, this.cubeRT);
-    const skyScene = new THREE.Scene();
-    const sky2 = new Sky(); sky2.scale.setScalar(20000);
-    Object.assign(sky2.material.uniforms.turbidity, { value: u.turbidity.value });
-    for (const k of ['turbidity', 'rayleigh', 'mieCoefficient', 'mieDirectionalG']) sky2.material.uniforms[k].value = u[k].value;
-    sky2.material.uniforms.sunPosition.value.copy(this.sunDir);
-    tameSky(sky2);
-    skyScene.add(sky2);
-    // a soft dark "sea" below horizon so reflections of the lower hemisphere are not black
-    const lower = new THREE.Mesh(new THREE.SphereGeometry(15000, 32, 16, 0, Math.PI * 2, Math.PI / 2 + 0.02, Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x1c4458, side: THREE.BackSide }));
-    skyScene.add(lower);
-    skyScene.add(makeClouds(this.sunDir));
-    cubeCam.update(renderer, skyScene);
+    const sky = A.sky!;
+    scene.background = sky; scene.backgroundIntensity = 1.0; scene.backgroundBlurriness = 0;
+    this.cubeRT = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.cubeRT.fromEquirectangularTexture(renderer, sky);
     waterUniforms.uSky.value = this.cubeRT.texture;
     const pm = new THREE.PMREMGenerator(renderer);
-    scene.environment = pm.fromScene(skyScene, 0.02).texture;
-    scene.environmentIntensity = 0.7;
+    scene.environment = pm.fromEquirectangular(sky).texture;
+    scene.environmentIntensity = 1.0;
     pm.dispose();
 
     // underwater god rays: soft additive light sheets hanging from the surface, slanted along the sun,
@@ -209,7 +192,7 @@ void main(){
       this.scene.fog = under ? this.fogUnder : this.fogAbove;
       this.shafts.visible = under; this.snow.visible = under;
       this.sky.visible = !under; this.clouds.visible = !under;
-      this.scene.background = under ? UNDER_FOG.clone() : null;
+      this.scene.background = under ? UNDER_FOG.clone() : A.sky;
       uwUniforms.uCamAbove.value = under ? 0 : 1;
     }
     if (under) {

@@ -8,6 +8,7 @@ import { Terrain, terrainUniforms } from '../world/terrain';
 import { Environment } from '../world/env';
 import { createOcean, waterUniforms, waterHeight, waterNormal } from '../world/water';
 import { Props, propUniforms, makeFall, KINDS, HarvestNode } from '../world/props';
+import { loadAssets, windUniforms } from '../world/assets';
 import { LilFoot, nameTag } from '../actors/lilfoot';
 import { loadSharkGeometry, SharkSchool } from '../actors/sharks';
 import { buildStructure, ghostify, StructureModel } from './structures';
@@ -91,8 +92,8 @@ export class Game {
   groundAt = (x: number, z: number) => worldHeight(this.defs, x, z);
 
   async init(progress: (f: number, s: string) => void) {
-    progress(0.02, 'Starting physics…');
-    await this.physics.init();
+    progress(0.02, 'Loading photoreal assets…');
+    await Promise.all([this.physics.init(), loadAssets(this.base, this.renderer, f => progress(0.02 + f * 0.04, 'Loading photoreal assets…'))]);
     terrainUniforms.uNoise.value = waterUniforms.uNoise.value = makeNoiseTexture(256);
     waterUniforms.uNormalMap.value = makeWaterNormals(256);
     this.pool = new WorkerPool(Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1)));
@@ -168,7 +169,7 @@ export class Game {
     this.cc.setMaxSlopeClimbAngle(52 * Math.PI / 180);
     this.cc.setMinSlopeSlideAngle(62 * Math.PI / 180);
     this.cc.setApplyImpulsesToDynamicBodies(false);
-    this.player = new LilFoot(roster.player.traits, GFX.t);
+    this.player = new LilFoot(roster.player.traits, GFX.t, true);
     this.player.root.traverse(o => { (o as THREE.Mesh).castShadow = true; });
     this.scene.add(this.player.root);
     this.facing = Math.atan2(nb.cx - home.cx, nb.cz - home.cz);
@@ -279,7 +280,7 @@ export class Game {
     dt = Math.max(0, Math.min(dt, (window as any).__dtMax || 1 / 20));
     this.t += dt;
     const t = this.t, inp = this.input;
-    waterUniforms.uTime.value = t; terrainUniforms.uTime.value = t; propUniforms.uTime.value = t;
+    waterUniforms.uTime.value = t; terrainUniforms.uTime.value = t; propUniforms.uTime.value = t; windUniforms.uTime.value = t;
     // camera look
     const lookK = inp.touch ? 0.006 : 0.0028;
     this.camYaw -= inp.lookDX * lookK; this.camPitch = THREE.MathUtils.clamp(this.camPitch + inp.lookDY * lookK, -0.6, 1.25);

@@ -59,7 +59,8 @@ for (const [name, fn] of Object.entries(views)) {
   if (only && !only.split(',').includes(name)) continue;
   const wait = await fn();
   await page.waitForTimeout(wait);
-  await page.screenshot({ path: 'preview/' + prefix + '-' + name + '.png' });
+  await page.screenshot({ path: 'preview/' + prefix + '-' + name + '.png', timeout: 240000 });
+  if (process.env.BREAK) console.log('BREAK', JSON.stringify(await ev(() => { const g = window.__game, m = {}; g.scene.traverseVisible(o => { if (!o.isMesh || !o.geometry) return; const geo = o.geometry; const n = (geo.index ? geo.index.count / 3 : geo.attributes.position.count / 3) * (o.isInstancedMesh ? o.count : 1); const k = o.name.replace(/[-0-9]+$/, '') || 'anon'; m[k] = (m[k] || 0) + n; }); return Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([k, v]) => k + ':' + Math.round(v / 1000) + 'k'); })));
   console.log(name, JSON.stringify(await stats()));
 }
 console.log('ERRORS', errors.length, JSON.stringify(errors.slice(0, 10)));

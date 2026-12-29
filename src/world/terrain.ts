@@ -5,6 +5,7 @@ import { WorkerPool } from './workers';
 import { Physics } from '../core/physics';
 import { CAUSTIC_GLSL } from '../core/textures';
 import { GFX } from '../core/quality';
+import { A, TL } from './assets';
 
 const BIOME_ID: Record<Biome, number> = { Mountain: 0, Frozen: 1, Desert: 2, Slime: 3, Lava: 4, Diamond: 5 };
 
@@ -13,112 +14,162 @@ export const terrainUniforms = {
   uNoise: { value: null as THREE.Texture | null },
 };
 
+// Photoreal terrain: height-blended PBR splatting from CC0 Poly Haven scans (texture arrays), triplanar cliffs,
+// anti-tiling, wet-sand band at the waterline, biome specials (snow, slime pools, lava seams, crystal veins).
+// layer slots per biome: rock, grass, sand, special  (indices into assets.TLAYERS)
+const BIOME_LAYERS: Record<Biome, [number, number, number, number]> = {
+  Mountain: [TL.rock, TL.grass, TL.sand, TL.snow],
+  Frozen: [TL.rock, TL.snow, TL.sand, TL.snow],
+  Desert: [TL.sandstone, TL.sand, TL.sand, TL.sand],
+  Slime: [TL.rock, TL.grass, TL.sand, TL.moss],
+  Lava: [TL.volcanic, TL.volcanic, TL.volcanic, TL.volcanic],
+  Diamond: [TL.rock, TL.grass, TL.sand, TL.snow],
+};
+// linear tints applied per slot (photo textures are neutral; biomes keep their identity subtly)
+const BIOME_TINT: Record<Biome, [string, string, string, string]> = {
+  Mountain: ['#ffffff', '#ffffff', '#ffffff', '#ffffff'],
+  Frozen: ['#c8d4e6', '#ffffff', '#d8dcdc', '#ffffff'],
+  Desert: ['#ffd2b0', '#ffe2b8', '#fff0d8', '#ffe8c8'],
+  Slime: ['#e0e4d8', '#f4fff0', '#ffffff', '#c4dc98'],
+  Lava: ['#ffffff', '#c8c0b8', '#8a8480', '#ffffff'],
+  Diamond: ['#f0ecff', '#d8fff0', '#ffffff', '#f4e4ff'],
+};
+const ROUGH = [0.92, 0.32, 0.88, 0.82, 0.9, 0.55, 0.72, 0.9, 0.95];
+
 export function makeTerrainMaterial(biome: Biome, detail = true): THREE.MeshStandardMaterial {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
   const biomeId = BIOME_ID[biome];
+  const L = BIOME_LAYERS[biome], T = BIOME_TINT[biome].map(c => new THREE.Color(c));
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = terrainUniforms.uTime;
     sh.uniforms.uNoise = terrainUniforms.uNoise;
     sh.uniforms.uBiome = { value: biomeId };
+    sh.uniforms.uCol = { value: A.terrainCol };
+    sh.uniforms.uNrm = { value: A.terrainNrm };
+    sh.uniforms.uLay = { value: new THREE.Vector4(...L) };
+    sh.uniforms.uTint = { value: T };
+    sh.uniforms.uRough = { value: ROUGH };
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aMat;\nvarying vec4 vMat;\nvarying vec3 vWPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute vec4 aMat;\nvarying vec4 vMat;\nvarying vec3 vWPos;\nvarying vec3 vWN;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
+precision highp sampler2DArray;
 uniform sampler2D uNoise; uniform float uTime; uniform float uBiome;
-varying vec4 vMat; varying vec3 vWPos;
+uniform sampler2DArray uCol; uniform sampler2DArray uNrm; uniform vec4 uLay; uniform vec3 uTint[4]; uniform float uRough[9];
+varying vec4 vMat; varying vec3 vWPos; varying vec3 vWN;
 ${CAUSTIC_GLSL}
-vec4 tri(vec3 p, vec3 w, float s) { return texture2D(uNoise, p.zy * s) * w.x + texture2D(uNoise, p.xz * s) * w.y + texture2D(uNoise, p.xy * s) * w.z; }
+struct Smp { vec3 c; vec3 n; float h; };
+// planar (top-down) sample with two rotated scales blended by a macro noise to kill tiling; returns world-space normal
+Smp topS(float l, vec2 p, float sc, float anti) {
+  vec2 uv1 = p * sc; vec2 uv2 = mat2(0.8, -0.6, 0.6, 0.8) * p * sc * 0.37 + 0.31;
+  vec4 c1 = texture(uCol, vec3(uv1, l)), n1 = texture(uNrm, vec3(uv1, l));
+  vec4 c2 = texture(uCol, vec3(uv2, l)), n2 = texture(uNrm, vec3(uv2, l));
+  vec2 t1 = n1.xy * 2.0 - 1.0, t2 = n2.xy * 2.0 - 1.0;
+  t2 = mat2(0.8, 0.6, -0.6, 0.8) * t2;
+  Smp s; s.c = mix(c1.rgb, c2.rgb, anti); vec2 t = mix(t1, t2, anti); s.h = mix(n1.b, n2.b, anti);
+  s.n = vec3(t.x, sqrt(max(1.0 - dot(t, t), 0.0)), -t.y);
+  return s;
+}
+// triplanar sample for cliffs
+Smp triS(float l, vec3 p, vec3 N, float sc) {
+  vec3 w = pow(abs(N), vec3(6.0)); w /= (w.x + w.y + w.z);
+  vec2 ux = vec2(p.z, -p.y) * sc, uy = p.xz * sc, uz = vec2(p.x, -p.y) * sc;
+  vec4 cx = texture(uCol, vec3(ux, l)), cy = texture(uCol, vec3(uy, l)), cz = texture(uCol, vec3(uz, l));
+  vec4 nx = texture(uNrm, vec3(ux, l)), ny = texture(uNrm, vec3(uy, l)), nz = texture(uNrm, vec3(uz, l));
+  vec2 tx = nx.xy * 2.0 - 1.0, ty = ny.xy * 2.0 - 1.0, tz = nz.xy * 2.0 - 1.0;
+  // whiteout blend into world space
+  vec3 wx = vec3(0.0, tx.y, tx.x * sign(N.x));
+  vec3 wy = vec3(ty.x, 0.0, -ty.y);
+  vec3 wz = vec3(-tz.x * sign(N.z), tz.y, 0.0);
+  Smp s; s.c = cx.rgb * w.x + cy.rgb * w.y + cz.rgb * w.z;
+  s.n = normalize(N + wx * w.x + wy * w.y + wz * w.z);
+  s.h = nx.b * w.x + ny.b * w.y + nz.b * w.z;
+  return s;
+}
 `)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 wp = vWPos;
+vec3 gN = normalize(vWN);
 float viewDist = length(vViewPosition);
-float detailFade = 1.0 - smoothstep(35.0, 170.0, viewDist);
-vec3 gN = normalize(cross(dFdx(wp), dFdy(wp)));
-vec3 tw = pow(abs(gN), vec3(4.0)); tw /= (tw.x + tw.y + tw.z);
+vec4 nA = texture2D(uNoise, wp.xz * 0.011);
+vec4 nB = texture2D(uNoise, wp.xz * 0.06);
+float anti = smoothstep(0.3, 0.7, nA.g * 0.7 + nB.r * 0.3);
 float rockW = vMat.x, grassW = vMat.y, sandW = vMat.z, spW = vMat.w;
-vec4 nA = texture2D(uNoise, wp.xz * 0.021);
-vec4 nB = texture2D(uNoise, wp.xz * 0.13);
-vec4 nC = texture2D(uNoise, wp.xz * 0.71);
-vec4 rT = tri(wp, tw, 0.09);
-vec4 rF = tri(wp, tw, 0.47);
-float strata = sin(wp.y * 3.1 + rT.r * 7.0 + rT.g * 3.0);
-float crack = smoothstep(0.42, 0.36, rF.g) * smoothstep(0.30, 0.38, rF.g);
-float dh = 0.0;
-dh += rockW * (rT.g * 1.2 + rF.b * 0.6 + strata * 0.22 - crack * 0.6);
-dh += grassW * (nB.r * 0.5 + nB.g * 0.3 + nC.b * 0.12 * detailFade);
-float ripple = sin(dot(wp.xz, vec2(0.9, 0.45)) * 3.2 + nB.r * 7.0);
-dh += sandW * (ripple * 0.1 + nB.g * 0.12);
-// colour detail
-vec3 c = diffuseColor.rgb;
-c *= mix(1.0, 0.8 + 0.36 * rT.g + 0.1 * strata, rockW);
-c *= mix(1.0, 1.0 - crack * 0.25, rockW * detailFade);
-float tip = smoothstep(0.5, 0.8, nB.g * 0.7 + nC.g * 0.3);
-c = mix(c, c * mix(vec3(1.0), vec3(1.18, 1.12, 0.78), tip), grassW * 0.7);
-c *= mix(1.0, 0.86 + 0.24 * nB.r + 0.04 * nC.r * detailFade, grassW);
-c *= mix(1.0, 0.9 + 0.12 * nB.b + 0.05 * ripple, sandW);
-c *= 0.92 + 0.16 * nA.r;
-// painterly macro variation: broad warm/cool hue drifts across meadows
-vec4 nM = texture2D(uNoise, wp.xz * 0.0045 + 0.3);
-c = mix(c, c * mix(vec3(0.84, 1.03, 1.0), vec3(1.14, 1.05, 0.74), smoothstep(0.25, 0.75, nM.g)), grassW * 0.6);
-// soft moss caps on the tops of rocky ledges
-float mossOK = (uBiome < 0.5 || (uBiome > 2.5 && uBiome < 3.5)) ? 1.0 : 0.0;
-float moss = mossOK * rockW * smoothstep(0.55, 0.85, gN.y + (nB.g - 0.5) * 0.45) * (1.0 - spW) * step(0.6, wp.y);
-c = mix(c, vec3(0.13, 0.27, 0.05) * (0.8 + 0.5 * nB.r), moss * 0.85);
-float wet = smoothstep(0.9, 0.15, wp.y + nB.r * 0.3) * smoothstep(-0.3, 0.05, wp.y);
-c *= mix(1.0, 0.68, wet * (1.0 - spW));
+// layers
+Smp R = triS(uLay.x, wp, gN, 0.16);
+Smp G = topS(uLay.y, wp.xz, 0.42, anti);
+Smp S = topS(uLay.z, wp.xz, 0.33, anti);
+Smp X = topS(uLay.w, wp.xz, 0.3, anti);
+// wet sand band: from the swash line up ~0.9m, plus everything just under water
+float wetN = nB.b * 0.35 + sin(dot(wp.xz, vec2(0.13, 0.07)) + uTime * 0.2) * 0.05;
+float wet = smoothstep(0.95 + wetN, 0.2, wp.y) * sandW;
+Smp W = topS(1.0, wp.xz, 0.33, anti);
+// forest-floor / moss breakup in meadows (Mountain/Slime/Diamond)
+float meadow = (uBiome < 0.5 || (uBiome > 2.5 && uBiome < 3.5) || uBiome > 4.5) ? 1.0 : 0.0;
+Smp F = topS(8.0, wp.xz, 0.37, anti);
+float dirt = meadow * smoothstep(0.55, 0.8, nA.b * 0.8 + nB.g * 0.35);
+// moss on top of rocky ledges
+Smp M = topS(4.0, wp.xz, 0.28, anti);
+float mossW = meadow * rockW * smoothstep(0.62, 0.9, gN.y + (nB.g - 0.5) * 0.3) * step(0.8, wp.y);
+// height-based blend
+float wr = rockW * (1.0 - mossW), wg = grassW * (1.0 - dirt), wf = grassW * dirt, ws = sandW * (1.0 - wet), ww = sandW * wet, wx = spW, wm = rockW * mossW;
+float hr = wr + R.h, hg = wg + G.h, hf = wf + F.h, hs = ws + S.h, hw = ww + W.h, hx = wx + X.h, hm = wm + M.h;
+float hm0 = max(max(max(hr, hg), max(hf, hs)), max(max(hw, hx), hm)) - 0.18;
+wr = max(hr - hm0, 0.0) * step(0.001, wr); wg = max(hg - hm0, 0.0) * step(0.001, wg); wf = max(hf - hm0, 0.0) * step(0.001, wf);
+ws = max(hs - hm0, 0.0) * step(0.001, ws); ww = max(hw - hm0, 0.0) * step(0.001, ww); wx = max(hx - hm0, 0.0) * step(0.001, wx); wm = max(hm - hm0, 0.0) * step(0.001, wm);
+float wt = wr + wg + wf + ws + ww + wx + wm + 1e-4;
+vec3 c = (R.c * uTint[0] * wr + G.c * uTint[1] * wg + F.c * uTint[1] * wf + S.c * uTint[2] * ws + W.c * uTint[2] * ww * 0.92 + X.c * uTint[3] * wx + M.c * wm) / wt;
+vec3 nW = normalize((R.n * wr + G.n * wg + F.n * wf + S.n * ws + W.n * ww + X.n * wx + M.n * wm) / wt);
+float tRough = (uRough[int(uLay.x)] * wr + uRough[int(uLay.y)] * (wg + wf) + uRough[int(uLay.z)] * ws + uRough[1] * ww + uRough[int(uLay.w)] * wx + uRough[4] * wm) / wt;
+// re-orient the planar normals around the geometric normal (cheap reorientation)
+nW = normalize(nW + (gN - vec3(0.0, 1.0, 0.0)) * (1.0 - wr / wt));
+// macro brightness variation (aerial)
+c *= 0.88 + 0.24 * nA.r;
 // biome specials
 float glow = 0.0; vec3 glowCol = vec3(0.0); float rough = -1.0;
-if (uBiome < 0.5 || (uBiome > 0.5 && uBiome < 1.5)) { // snow / ice
-  float sparkle = step(0.93, texture2D(uNoise, wp.xz * 3.1 + vViewPosition.xy * 0.02).a) * spW * detailFade;
-  glow = sparkle * 0.9; glowCol = vec3(0.9, 0.95, 1.0);
-  if (uBiome > 0.5) { c = mix(c, c * vec3(0.78, 0.95, 1.12), rockW * 0.6); rough = mix(0.9, 0.3, rockW); }
-}
 if (uBiome > 2.5 && uBiome < 3.5) { // slime pools: glossy, slowly flowing
   float flow = texture2D(uNoise, wp.xz * 0.08 + vec2(uTime * 0.01, uTime * 0.007)).g;
-  c = mix(c, c * (0.85 + 0.4 * flow), spW);
-  rough = mix(0.92, 0.3, spW);
-  glow = spW * (0.32 + 0.22 * flow); glowCol = vec3(0.45, 0.95, 0.08);
+  float pool = smoothstep(0.35, 0.7, spW);
+  c = mix(c, vec3(0.16, 0.34, 0.02) * (0.8 + 0.4 * flow), pool);
+  rough = mix(tRough, 0.12, pool);
+  glow = pool * (0.06 + 0.05 * flow); glowCol = vec3(0.45, 0.95, 0.08);
+  nW = normalize(mix(nW, gN, pool));
 }
-if (uBiome > 3.5 && uBiome < 4.5) { // lava: dark crust cells over glowing seams
+if (uBiome > 3.5 && uBiome < 4.5) { // lava: dark crust over glowing seams
   float crust = smoothstep(0.42, 0.62, texture2D(uNoise, wp.xz * 0.11 + vec2(uTime * 0.004, 0.0)).b + texture2D(uNoise, wp.xz * 0.5).g * 0.3);
   float pulse = 0.75 + 0.25 * sin(uTime * 1.3 + nA.r * 9.0);
-  c = mix(c, vec3(0.05, 0.03, 0.02), spW * crust * 0.9);
-  glow = spW * (1.0 - crust * 0.9) * 5.0 * pulse + rockW * crack * 0.25 * pulse * (1.0 - spW);
-  glowCol = vec3(1.0, 0.32, 0.05);
+  c = mix(c, c * 0.35, spW * crust);
+  glow = spW * (1.0 - crust * 0.95) * 6.0 * pulse; glowCol = vec3(1.0, 0.28, 0.04);
 }
-if (uBiome > 4.5) { // diamond: crystal veins glint
-  float vein = smoothstep(0.62, 0.7, rT.b) * max(spW, rockW * 0.5);
-  c = mix(c, vec3(0.95, 0.85, 1.0), vein * 0.6);
-  glow = vein * 0.35 * (0.6 + 0.4 * sin(uTime * 2.0 + wp.x)); glowCol = vec3(0.85, 0.7, 1.0);
-  rough = mix(0.85, 0.3, vein);
+if (uBiome > 4.5) { // diamond: quartz veins glint
+  float vein = smoothstep(0.66, 0.72, texture2D(uNoise, wp.xz * 0.09 + wp.y * 0.05).b) * max(spW, rockW * 0.5);
+  c = mix(c, vec3(0.92, 0.9, 0.98), vein * 0.7);
+  rough = mix(tRough, 0.18, vein);
 }
-// underwater: caustics + absorption
+// underwater: caustics + absorption of the seabed colour
 if (wp.y < 0.0) {
   float depth = -wp.y;
   float ca = causticPattern(wp.xz * 0.45, uTime * 1.2);
-  c *= 1.0 + ca * 1.4 * exp(-depth * 0.09) * smoothstep(0.0, 0.6, depth);
+  c *= vec3(0.82, 0.9, 0.92) * (1.0 + ca * 1.1 * exp(-depth * 0.09) * smoothstep(0.0, 0.6, depth));
 }
 diffuseColor.rgb = c;
+float wetAll = wet + smoothstep(0.05, -0.4, wp.y);
 `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = mix(roughnessFactor, 0.32, wet);
-if (rough >= 0.0) roughnessFactor = rough;
+roughnessFactor = rough >= 0.0 ? rough : tRough;
+roughnessFactor = mix(roughnessFactor, 0.25, clamp(wetAll, 0.0, 1.0) * 0.8);
 `)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
 {
-  vec3 vp = -vViewPosition;
-  vec3 dpdx = dFdx(vp), dpdy = dFdy(vp);
-  float dhx = dFdx(dh), dhy = dFdy(dh);
-  vec3 r1 = cross(dpdy, normal), r2 = cross(normal, dpdx);
-  float det = dot(dpdx, r1);
-  vec3 grad = sign(det) * (dhx * r1 + dhy * r2);
-  normal = normalize(abs(det) * normal - grad * 0.26 * detailFade + normal * 1e-7);
+  float nf = 1.0 - smoothstep(120.0, 600.0, viewDist) * 0.6;
+  vec3 nmix = normalize(mix(gN, nW, nf));
+  normal = normalize((viewMatrix * vec4(nmix, 0.0)).xyz);
 }
 `)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += glowCol * glow;');
   };
-  m.customProgramCacheKey = () => 'terrain-v4' + (detail ? 'd' : '');
+  m.customProgramCacheKey = () => 'terrain-v5' + (detail ? 'd' : '');
   return m;
 }
 
@@ -193,7 +244,7 @@ export class Terrain {
     // seabed
     jobs.push(this.pool.run({ job: 'seabed', n: 220 }, 5).then(r => {
       const g = gridGeometry(r);
-      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+      const m = new THREE.Mesh(g, makeTerrainMaterial('Mountain'));
       m.name = 'seabed'; m.receiveShadow = false;
       this.group.add(m); tick('Sea floor');
     }));
