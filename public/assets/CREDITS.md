@@ -30,7 +30,10 @@ License: https://creativecommons.org/publicdomain/zero/1.0/
   and cleaned up in Blender. Used for the Great White and, re-tinted, the Bull shark.
 
 ## BIGFOOT404 LLC / MultiSea (proprietary, used with permission of the owner)
-- `lilfoot/king_lil_foot.glb` — King Lil Foot by BIGFOOT#0077 (from `/workspace/3d-studio/avatars/king-lil-foot/`), re-exported with `scripts/blender/export_lilfoot.py`.
+- `lilfoot/king_lil_foot.glb` — King Lil Foot by BIGFOOT#0077 (from `/workspace/3d-studio/avatars/king-lil-foot/king_lil_foot_otherside.glb`). HD re-export
+  (`scripts/lilfoot-hd/`): same mesh, rig, UVs and original 2048 artwork; UV gutters dilated, sharpened; metallicRoughness
+  (gold crown / silver chain metal, glossy eyes and jewels, matte denim and fur) and a detail normal map derived from 0077's own
+  texture plus baked object-space position/normal maps; smooth shading; 12-bit normals.
 - `sharks/sharks.bin|json` — legacy MultiSea on-chain shark anatomy export (no longer loaded; Hammerhead, Blacktip and Whale shark now use the procedural generator in `src/actors/sharkgen.ts`).
 - `nft/` — MultiSea Islands NFT trait data used to generate the islands.
 

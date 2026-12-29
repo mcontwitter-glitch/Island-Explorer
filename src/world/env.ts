@@ -6,7 +6,7 @@ import { CAUSTIC_GLSL } from '../core/textures';
 // matches the sun in the Poly Haven 'kloofendal_48d_partly_cloudy_puresky' HDRI (u=0.595, v=0.234)
 import { SUN_ELEV as SE, SUN_AZ as SA } from './islandgen';
 export const SUN_ELEV = SE, SUN_AZ = SA;
-export const ABOVE_FOG = new THREE.Color('#a6c2dc');
+export const ABOVE_FOG = new THREE.Color('#94b8dc');
 export const UNDER_FOG = new THREE.Color('#0e6276');
 export function sunDirection() { return new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - SUN_ELEV), THREE.MathUtils.degToRad(SUN_AZ)); }
 
@@ -101,7 +101,7 @@ export class Environment {
   shafts: THREE.Mesh;
   snow: THREE.Points;
   underwater = false;
-  fogAbove = new THREE.FogExp2(ABOVE_FOG.getHex(), 0.0005);
+  fogAbove = new THREE.FogExp2(ABOVE_FOG.getHex(), 0.00036);
   fogUnder = new THREE.FogExp2(UNDER_FOG.getHex(), 0.028);
   constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, shadowSize: number) {
     // photographic HDRI sky (Poly Haven CC0, sun clamped out of the IBL; the directional light is the sun)

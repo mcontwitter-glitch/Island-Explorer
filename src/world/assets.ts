@@ -19,6 +19,7 @@ export const A = {
   models: {} as Record<string, ModelLOD[]>,
   variants: {} as Record<string, Variant[]>,
   lilfoot: null as GLTF | null,
+  renderer: null as THREE.WebGLRenderer | null,
   terrainCol: null as THREE.DataArrayTexture | null,
   terrainNrm: null as THREE.DataArrayTexture | null,
   pbr: {} as Record<string, { map: THREE.Texture; normalMap: THREE.Texture; arm: THREE.Texture }>,
@@ -129,6 +130,7 @@ async function texArray(base: string, suffix: string, size: number, srgb: boolea
 }
 
 export async function loadAssets(base: string, renderer: THREE.WebGLRenderer, progress: (f: number) => void) {
+  A.renderer = renderer;
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const tl = new THREE.TextureLoader();
   let done = 0; const total = MODEL_FILES.length + VARIANT_FILES.length + PBR.length + 4;
@@ -189,4 +191,32 @@ export function fitted(lod: ModelLOD | Variant, h: number, byWidth = false): THR
   g.scale(s, s, s);
   g.computeBoundingBox(); g.computeBoundingSphere();
   return g;
+}
+
+/** Baked billboard impostor for distant vegetation: the model's albedo rendered once (ambient-only, side view) into a
+ *  mip-mapped target, shown on two crossed alpha cards (4 tris instead of 1.5-3k). */
+export function makeImpostor(geo: THREE.BufferGeometry, mats: THREE.Material[], res = 256) {
+  const r = A.renderer!;
+  geo.computeBoundingBox(); const bb = geo.boundingBox!;
+  const w = Math.max(bb.max.x - bb.min.x, bb.max.z - bb.min.z), h = bb.max.y - bb.min.y;
+  const cx = (bb.max.x + bb.min.x) / 2, cz = (bb.max.z + bb.min.z) / 2;
+  const scene = new THREE.Scene();
+  const bakeMats = mats.map(m => { const s = m as THREE.MeshStandardMaterial; return new THREE.MeshBasicMaterial({ map: s.map || null, color: s.color ? s.color.clone() : new THREE.Color(1, 1, 1), alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: !!(s as any).vertexColors }); });
+  scene.add(new THREE.Mesh(geo, bakeMats));
+  const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h, 0, 0.1, w * 4 + 10);
+  cam.position.set(cx, bb.min.y, cz + w * 2 + 2); cam.lookAt(cx, bb.min.y, cz);
+  const rt = new THREE.WebGLRenderTarget(res, Math.round(res * h / w), { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  const prevT = r.getRenderTarget(), prevC = r.getClearColor(new THREE.Color()), prevA = r.getClearAlpha();
+  r.setRenderTarget(rt); r.setClearColor(0x3a5a2a, 0); r.clear(); r.render(scene, cam);
+  r.setRenderTarget(prevT); r.setClearColor(prevC, prevA);
+  bakeMats.forEach(m => m.dispose());
+  const cards: THREE.BufferGeometry[] = [];
+  for (const a of [0, Math.PI / 2]) {
+    const q = new THREE.PlaneGeometry(w, h); q.translate(0, h / 2 + bb.min.y, 0); q.rotateY(a); q.translate(cx, 0, cz);
+    const n = q.attributes.normal as THREE.BufferAttribute; for (let i = 0; i < n.count; i++) { const v = new THREE.Vector3(n.getX(i) * 0.35, 0.85, n.getZ(i) * 0.35).normalize(); n.setXYZ(i, v.x, v.y, v.z); }
+    cards.push(q);
+  }
+  const g = mergeGeometries(cards, false)!; g.computeBoundingSphere();
+  const mat = new THREE.MeshLambertMaterial({ map: rt.texture, alphaTest: 0.45, side: THREE.DoubleSide });
+  return { geo: g, mat };
 }

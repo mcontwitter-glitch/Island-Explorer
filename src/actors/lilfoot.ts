@@ -20,44 +20,64 @@ interface RigBone { b: THREE.Bone; rest: THREE.Quaternion; inv: THREE.Quaternion
 /** model height in metres (0077's avatar is 1.45 m; scaled to fit the game's character capsule) */
 export const LILFOOT_SCALE = 1.08;
 
-function furMaterial(src: THREE.MeshStandardMaterial, tint: THREE.Color | null, crownY: number) {
+function furMaterial(src: THREE.MeshStandardMaterial, tint: THREE.Color | null) {
+  // HD re-export of 0077's model (scripts/lilfoot-hd): original albedo + real PBR maps.
+  // metallicRoughness texture: R = fur mask (resident tint), G = roughness, B = metalness (gold crown, silver chain)
+  const mr = src.roughnessMap || src.metalnessMap;
+  if (src.map) src.map.anisotropy = 8;
+  if (src.normalMap) src.normalMap.anisotropy = 8;
   const m = new THREE.MeshPhysicalMaterial({
-    map: src.map, emissiveMap: src.emissiveMap, emissive: src.emissive.clone(), emissiveIntensity: 1.6,
-    roughness: 0.78, metalness: 0, sheen: 0.55, sheenRoughness: 0.55, sheenColor: new THREE.Color(0.9, 0.7, 0.4),
-    envMapIntensity: 0.9,
+    map: src.map, emissiveMap: src.emissiveMap, emissive: src.emissive.clone(), emissiveIntensity: 1.5,
+    normalMap: src.normalMap, normalScale: new THREE.Vector2(0.85, 0.85),
+    roughnessMap: mr, metalnessMap: mr, roughness: 1, metalness: 1,
+    sheen: 0.22, sheenRoughness: 0.6, sheenColor: new THREE.Color(1.0, 0.86, 0.62),
+    specularIntensity: 0.6, envMapIntensity: 1.15,
   });
   m.name = 'KingLilFoot';
-  if (tint) m.sheenColor.copy(tint).lerp(new THREE.Color(1, 1, 1), 0.3);
+  if (tint) m.sheenColor.copy(tint).lerp(new THREE.Color(1, 1, 1), 0.4);
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTint = { value: tint || new THREE.Color(1, 1, 1) };
     sh.uniforms.uUseTint = { value: tint ? 1 : 0 };
-    sh.uniforms.uCrownY = { value: crownY };
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRestY;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRestY = position.y;');
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uUseTint; uniform float uCrownY; varying float vRestY;')
+    sh.uniforms.uFill = { value: new THREE.Color(0.075, 0.08, 0.09) };
+    sh.uniforms.uRim = { value: new THREE.Color(0.55, 0.5, 0.42) };
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uTint; uniform float uUseTint; uniform vec3 uFill; uniform vec3 uRim;')
       .replace('#include <map_fragment>', `#include <map_fragment>
-vec3 bc = diffuseColor.rgb;
-float mx = max(bc.r, max(bc.g, bc.b)), mn = min(bc.r, min(bc.g, bc.b));
-float sat = (mx - mn) / max(mx, 1e-4);
-// golden fur: warm hue (r > g > b), saturated, below the crown
-float warm = smoothstep(0.05, 0.25, bc.r - bc.b) * step(bc.g, bc.r) * smoothstep(0.25, 0.5, sat);
-float isCrown = smoothstep(uCrownY - 0.03, uCrownY + 0.03, vRestY);
+#ifdef USE_METALNESSMAP
+float furMask = texture2D(metalnessMap, vMetalnessMapUv).r;
+#else
+float furMask = 0.0;
+#endif
 if (uUseTint > 0.5) {
-  float furMask = warm * (1.0 - isCrown);
+  vec3 bc = diffuseColor.rgb;
   float lum = dot(bc, vec3(0.2126, 0.7152, 0.0722));
-  vec3 tinted = uTint * (lum / 0.42);
-  diffuseColor.rgb = mix(bc, tinted, furMask);
+  diffuseColor.rgb = mix(bc, uTint * (lum / 0.42), furMask);
 }
 `)
-      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-// metal crown / chain / watch: bright, saturated gold above the brow line, or near-white silver
-float goldM = warm * isCrown * smoothstep(0.35, 0.6, mx);
-roughnessFactor = mix(roughnessFactor, 0.28, goldM);
-`)
-      .replace('#include <metalnessmap_fragment>', `#include <metalnessmap_fragment>
-metalnessFactor = mix(metalnessFactor, 0.9, goldM);
-`);
+      // character fill + soft rim so he never goes muddy in shade (cheap stand-in for a portrait key/fill rig)
+      .replace('#include <opaque_fragment>', `{
+  float ndv = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+  float rim = pow(1.0 - ndv, 3.0);
+  outgoingLight += diffuseColor.rgb * uFill * (1.0 - metalnessFactor * 0.7) * (0.6 + 0.4 * ndv);
+  outgoingLight += uRim * rim * 0.35 * (0.3 + 0.7 * furMask);
+}
+#include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'kinglf' + (tint ? 't' : '');
+  m.customProgramCacheKey = () => 'kinglf-hd' + (tint ? 't' : '');
+  return m;
+}
+
+/** soft contact shadow under a character (the sun shadow map is too coarse at 190 m coverage) */
+let CONTACT_TEX: THREE.Texture | null = null;
+function contactShadow() {
+  if (!CONTACT_TEX) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d')!; const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.45, 'rgba(0,0,0,0.38)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    CONTACT_TEX = new THREE.CanvasTexture(c);
+  }
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: CONTACT_TEX, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4 }));
+  m.position.y = 0.025; m.renderOrder = 2; m.name = 'contactShadow';
   return m;
 }
 
@@ -65,6 +85,8 @@ export class LilFoot {
   root = new THREE.Group();
   body = new THREE.Group();
   model: THREE.Object3D;
+  /** blob contact shadow (stays on the ground plane of the root) */
+  contact = contactShadow();
   private bones = new Map<string, RigBone>();
   private t = Math.random() * 10;
   anim: Anim = 'idle';
@@ -78,19 +100,19 @@ export class LilFoot {
     this.model.scale.setScalar(LILFOOT_SCALE);
     // feet on the ground: rest-pose bounding box
     const box = new THREE.Box3().setFromObject(this.model);
-    const crownY = (box.max.y / LILFOOT_SCALE) - 0.27;
     const fur = FUR[traits['Fur type']];
     const tint = isKing || !fur ? null : new THREE.Color(fur.base).convertSRGBToLinear().lerp(new THREE.Color(0.35, 0.3, 0.25), 0.25);
     this.model.traverse(o => {
       const me = o as THREE.SkinnedMesh;
       if (me.isMesh) {
         me.castShadow = true; me.receiveShadow = true; me.frustumCulled = false;
-        me.material = furMaterial(me.material as THREE.MeshStandardMaterial, tint, crownY);
+        me.material = furMaterial(me.material as THREE.MeshStandardMaterial, tint);
       }
       if ((o as THREE.Bone).isBone) this.bones.set(o.name, { b: o as THREE.Bone, rest: o.quaternion.clone(), inv: new THREE.Quaternion(), restPos: o.position.clone() });
     });
     this.model.position.y = -box.min.y;
     this.body.add(this.model);
+    this.root.add(this.contact);
     this.root.add(this.body);
     // rest-pose world orientation of each bone relative to the character root
     this.root.updateMatrixWorld(true);
@@ -181,6 +203,7 @@ export class LilFoot {
   update(dt: number, _speed = 0) {
     this.t += dt;
     this.blend = Math.min(1, this.blend + dt * 6);
+    this.contact.visible = this.anim !== 'swim' && this.anim !== 'tread' && this.anim !== 'jump';
     for (const rb of this.bones.values()) rb.b.quaternion.copy(rb.rest);
     this.body.position.set(0, 0, 0); this.body.rotation.set(0, 0, 0);
     const e = this.blend * this.blend * (3 - 2 * this.blend);

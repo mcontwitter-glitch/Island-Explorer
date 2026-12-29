@@ -263,13 +263,27 @@ export class Game {
       if (Math.max(hc, hb, hs) > -0.9) return { ok: false, why: 'Boats go in water at least 1m deep', x, y: 0, z, rot };
       return { ok: true, why: 'Boat', x, y: 0, z, rot };
     }
-    const samples = [[0, 0], [fp, 0], [-fp, 0], [0, fp], [0, -fp], [fp * 0.7, fp * 0.7], [-fp * 0.7, -fp * 0.7]].map(([a, b]) => g(a, b));
-    const mn = Math.min(...samples), mx = Math.max(...samples);
     const tol = { home: 1.0, treehouse: 1.6, lamp: 0.8 }[type as 'home'] ?? 1;
-    if (mn < 0.35) return { ok: false, why: 'Needs dry land', x, y: mn, z, rot };
-    if (mx - mn > tol) return { ok: false, why: 'Ground too steep here', x, y: mn, z, rot };
-    const y = type === 'treehouse' ? mn : type === 'lamp' ? samples[0] : (mn + mx) / 2 + 0.05;
-    return { ok: true, why: '', x, y, z, rot: type === 'home' ? rot + Math.PI : rot };
+    // land structures: check the aimed spot, then snap to the nearest valid spot within a few metres
+    // (a treehouse's 4 m footprint aimed from the beach used to straddle the waterline -> "Needs dry land")
+    const check = (cx: number, cz: number) => {
+      for (const pl of this.placed) if (Math.hypot(pl.x - cx, pl.z - cz) < pl.model.footprint + fp) return { ok: false, why: 'Too close to another structure', y: p.y };
+      const samples = [[0, 0], [fp, 0], [-fp, 0], [0, fp], [0, -fp], [fp * 0.7, fp * 0.7], [-fp * 0.7, -fp * 0.7], [fp * 0.7, -fp * 0.7], [-fp * 0.7, fp * 0.7]].map(([a, b]) => this.groundAt(cx + a, cz + b));
+      const mn = Math.min(...samples), mx = Math.max(...samples);
+      if (mn < 0.35) return { ok: false, why: 'Needs dry land', y: mn };
+      if (mx - mn > tol) return { ok: false, why: 'Ground too steep here', y: mn };
+      return { ok: true, why: '', y: type === 'treehouse' ? mn : type === 'lamp' ? samples[0] : (mn + mx) / 2 + 0.05 };
+    };
+    let best = check(x, z), bx = x, bz = z;
+    if (!best.ok && best.why !== 'Too close to another structure') {
+      search: for (let r = 1.5; r <= 9; r += 1.5) for (let k = 0; k < 12; k++) {
+        const a = face + k / 12 * Math.PI * 2, cx = Math.round((x + Math.sin(a) * r) * 2) / 2, cz = Math.round((z + Math.cos(a) * r) * 2) / 2;
+        if (Math.hypot(cx - p.x, cz - p.z) < fp + 0.8) continue; // never on top of the player
+        const c = check(cx, cz);
+        if (c.ok) { best = c; bx = cx; bz = cz; break search; }
+      }
+    }
+    return { ok: best.ok, why: best.why, x: bx, y: best.y, z: bz, rot: best.ok && type === 'home' ? rot + Math.PI : rot };
   }
 
   // ---------------------------------------------------------------- per-frame
@@ -669,7 +683,7 @@ export class Game {
     if (kind !== this.weatherKind) {
       this.weatherKind = kind;
       const m = this.weather.material as THREE.PointsMaterial;
-      const cfg: Record<string, [number, number, THREE.Blending]> = { Snow: [0xffffff, 0.22, THREE.NormalBlending], Embers: [0xff7a2a, 0.16, THREE.AdditiveBlending], Sparkles: [0xfff2a0, 0.14, THREE.AdditiveBlending], Bubbles: [0xc8ffe8, 0.2, THREE.NormalBlending], Meteor: [0xffe0a0, 0.12, THREE.AdditiveBlending] };
+      const cfg: Record<string, [number, number, THREE.Blending]> = { Snow: [0xffffff, 0.22, THREE.NormalBlending], Embers: [0xff7a2a, 0.16, THREE.AdditiveBlending], Sparkles: [0xfff2a0, 0.045, THREE.AdditiveBlending], Bubbles: [0xc8ffe8, 0.2, THREE.NormalBlending], Meteor: [0xffe0a0, 0.12, THREE.AdditiveBlending] };
       const c = cfg[kind];
       this.weather.visible = !!c;
       if (c) { m.color.set(c[0]); m.size = c[1]; m.blending = c[2]; m.needsUpdate = true; }
@@ -683,7 +697,7 @@ export class Game {
       arr[i] += Math.sin(this.t * 0.8 + i) * dt * 0.4;
       if (arr[i + 1] < -10) arr[i + 1] += 40; if (arr[i + 1] > 30) arr[i + 1] -= 40;
     }
-    (this.weather.material as THREE.PointsMaterial).opacity = kind === 'Sparkles' || kind === 'Meteor' ? 0.5 + 0.5 * Math.sin(this.t * 6) : 0.85;
+    (this.weather.material as THREE.PointsMaterial).opacity = kind === 'Sparkles' ? 0.22 + 0.2 * Math.sin(this.t * 6) : kind === 'Meteor' ? 0.5 + 0.5 * Math.sin(this.t * 6) : 0.85;
     this.weather.geometry.attributes.position.needsUpdate = true;
   }
 

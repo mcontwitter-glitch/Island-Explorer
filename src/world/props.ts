@@ -8,7 +8,7 @@ import { LAYER_NO_REFLECT } from './reflection';
 import { underwaterMaterial } from './env';
 import { Physics } from '../core/physics';
 import { RES, Resource } from '../game/content';
-import { A, fitted, addWind } from './assets';
+import { A, fitted, addWind, makeImpostor } from './assets';
 import { palmGeometry } from './palm';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as RP from './realprops';
@@ -86,7 +86,7 @@ export const KINDS: Record<PropKind, KindDef> = {
   deadtree: { geo: () => cg('dead', () => G.deadTreeGeo(0)), lowGeo: () => cg('deadL', () => G.deadTreeGeo(1)), mat: solid, far: 2000, shadow: true, harvest: { ...WOOD(3), label: 'charred tree' }, collide: { type: 'cyl', r: 0.35, h: 3 } },
   crystaltree: { geo: () => cg('ctree', () => HD.broadleafGeo(0, 'blossom', 7)), lowGeo: () => cg('ctreeL', () => HD.broadleafGeo(1, 'blossom', 7)), mat: tree, cards: true, near: 55, far: 2600, shadow: true, harvest: { ...WOOD(2, { crystal: 1 }), label: 'prism tree' }, collide: { type: 'cyl', r: 0.45, h: 3 } },
   rock: { geo: () => cg('rock', () => HD.rockHDGeo(1, 0, 0.62, false)), lowGeo: () => cg('rockL', () => HD.rockHDGeo(1, 1, 0.62, false)), mat: solid, far: 320, near: 50, shadow: true, harvest: { give: { stone: 2 }, time: 1.3, verb: 'Mine', label: 'rock' }, collide: { type: 'ball', r: 0.7 }, tint: d => ROCK_TINT[d.biome] },
-  boulder: { geo: () => cg('boulder', () => HD.rockHDGeo(7, 0, 0.75)), lowGeo: () => cg('boulderL', () => HD.rockHDGeo(7, 1, 0.75)), mat: solid, far: 1400, near: 80, shadow: true, harvest: { give: { stone: 5 }, time: 2.4, verb: 'Mine', label: 'boulder' }, collide: { type: 'ball', r: 1.8 }, tint: d => ROCK_TINT[d.biome] },
+  boulder: { geo: () => cg('boulder', () => HD.rockHDGeo(7, 0, 0.75)), lowGeo: () => cg('boulderL', () => HD.rockHDGeo(7, 1, 0.75)), mat: solid, far: 900, near: 80, shadow: true, harvest: { give: { stone: 5 }, time: 2.4, verb: 'Mine', label: 'boulder' }, collide: { type: 'ball', r: 1.8 }, tint: d => ROCK_TINT[d.biome] },
   obsidian: { geo: () => cg('obs', () => G.obsidianGeo()), mat: obsidianM, far: 900, shadow: true, harvest: { give: { obsidian: 2 }, time: 1.6, verb: 'Mine', label: 'obsidian' }, collide: { type: 'ball', r: 0.7 } },
   icespike: { geo: () => cg('ice', () => G.iceSpikeGeo()), mat: crystalM, far: 1200, shadow: true, harvest: { give: { ice: 2 }, time: 1.2, verb: 'Mine', label: 'ice spike' }, collide: { type: 'ball', r: 0.8 } },
   crystal: { geo: () => cg('crys', () => G.crystalGeo()), mat: crystalM, far: 1400, shadow: true, harvest: { give: { crystal: 2 }, time: 1.6, verb: 'Mine', label: 'crystal' }, collide: { type: 'ball', r: 0.5 }, tint: d => CRYSTAL_COL[d.crystal] || '#9ad' },
@@ -106,24 +106,27 @@ export const KINDS: Record<PropKind, KindDef> = {
 
 // ---------------------------------------------------------------- photoreal asset overrides (CC0 Poly Haven scans)
 let PHOTOREAL_DONE = false;
+const IMPOSTORS: Record<string, { geo: THREE.BufferGeometry; mat: THREE.Material }> = {};
 function applyPhotoreal() {
   if (PHOTOREAL_DONE || !A.ready) return;
   PHOTOREAL_DONE = true;
   const lodOf = (n: string, l: number) => { const m = A.models[n]; return m[Math.min(l, m.length - 1)]; };
   const mg = (n: string, l: number, h: number, byW = false) => () => cg(`pr-${n}-${l}-${h}`, () => fitted(lodOf(n, l), h, byW));
   const mm = (n: string, l: number) => () => lodOf(n, l).mats;
-  const tree = (n: string, h: number) => ({ geo: mg(n, 0, h), mat: mm(n, 0), lowGeo: mg(n, 1, h), lowMat: mm(n, 1), farGeo: mg(n, 2, h), farMat: mm(n, 2), cards: false, near: 30, mid: 220, far: 2100 });
+  // budget: LOD0 scans are 70-240k tris; the 12-60k LOD1 is plenty up close and the ~1.4-2.7k LOD2 everywhere else
+  const imp = (key: string, geo: () => THREE.BufferGeometry, mats: () => THREE.Material[]) => { let r: { geo: THREE.BufferGeometry; mat: THREE.Material } | null = null; const get = () => (r ||= (IMPOSTORS[key] ||= makeImpostor(geo(), mats()))); return { farGeo: () => get().geo, farMat: () => get().mat }; };
+  const tree = (n: string, h: number) => ({ geo: mg(n, 1, h), mat: mm(n, 1), lowGeo: mg(n, 2, h), lowMat: mm(n, 2), ...imp(n + h, mg(n, 2, h), mm(n, 2)), mid: 240, cards: false, near: 10, far: 2100 });
   const soft = (hexes: string[]) => (_: IslandDef, r: () => number) => hexes[Math.floor(r() * hexes.length)];
   const has = (n: string) => !!A.models[n];
   if (has('tree_a')) Object.assign(KINDS.oak, tree('tree_a', 8.5), { tint: soft(['#ffffff', '#f4f8ec', '#fffaf0']) });
   if (has('tree_b')) Object.assign(KINDS.slimetree, tree('tree_b', 7), { tint: soft(['#e8ffd0', '#f0ffd8']) });
   if (has('tree_c')) Object.assign(KINDS.crystaltree, tree('tree_c', 6), { tint: soft(['#ffe6f2', '#f6e8ff', '#fff0f6']) });
-  if (has('pine')) Object.assign(KINDS.pine, tree('pine', 13), { near: 36, tint: soft(['#ffffff', '#f2f6ee']) });
-  if (has('fir')) Object.assign(KINDS.snowpine, tree('fir', 11), { near: 36, tint: soft(['#e8f0f8', '#f4f8ff', '#dde8f0']) });
+  if (has('pine')) Object.assign(KINDS.pine, tree('pine', 13), { near: 8, tint: soft(['#ffffff', '#f2f6ee']) });
+  if (has('fir')) Object.assign(KINDS.snowpine, tree('fir', 11), { near: 8, tint: soft(['#e8f0f8', '#f4f8ff', '#dde8f0']) });
   // palms: procedural (no CC0 scan available) with bark PBR + leaflet fronds
   const palm0 = palmGeometry(0, 11), palm1 = palmGeometry(1, 11);
   for (const lod of [palm0, palm1]) for (const m of lod.mats) if ((m as THREE.MeshStandardMaterial).vertexColors) addWind(m, 0.12, 8.6);
-  Object.assign(KINDS.palm, { geo: () => palm0.geo, mat: () => palm0.mats, lowGeo: () => palm1.geo, lowMat: () => palm1.mats, cards: false, near: 70, tint: soft(['#ffffff', '#f6f8ea', '#fff8e8']) });
+  Object.assign(KINDS.palm, { geo: () => palm0.geo, mat: () => palm0.mats, lowGeo: () => palm1.geo, lowMat: () => palm1.mats, ...imp('palm', () => palm1.geo, () => palm1.mats), mid: 240, cards: false, near: 24, tint: soft(['#ffffff', '#f6f8ea', '#fff8e8']) });
   // rocks / boulders: photoscans, biome tint kept subtle
   const ROCK_PR: Record<Biome, string> = { Mountain: '#ffffff', Frozen: '#d4dce8', Desert: '#ffd6b8', Slime: '#dfe8cf', Lava: '#6a6460', Diamond: '#f4f0ff' };
   const rv = A.variants.rocks_moss;
@@ -134,21 +137,24 @@ function applyPhotoreal() {
   // floating rocks (island trait): real boulders, hovering
   Object.assign(KINDS.floatrock, { geo: mg('boulder_b', 0, 3, true), mat: () => lodOf('boulder_b', 0).mats.map(m => { const c = m.clone(); return c; }) });
   // ground cover
-  const gv = A.variants.grass_a.concat(A.variants.grass_b);
+  // cheapest scanned grass tufts only (some variants are >10k tris each)
+  const triN = (v: { geo: THREE.BufferGeometry }) => (v.geo.index ? v.geo.index.count : v.geo.attributes.position.count) / 3;
+  const gvAll = A.variants.grass_a.concat(A.variants.grass_b).sort((p, q) => triN(p) - triN(q));
+  const gv = gvAll.slice(0, Math.max(2, Math.ceil(gvAll.length / 2)));
   const grassPatch = cg('pr-grass', () => {
     const parts: THREE.BufferGeometry[] = []; let sd = 5;
     const r = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-    for (let i = 0; i < [5, 7, 10][GFX.t]; i++) {
+    for (let i = 0; i < [4, 5, 6][GFX.t]; i++) {
       const v = gv[Math.floor(r() * gv.length)], g = v.geo.clone();
       g.clearGroups(); const s = 1.5 + r() * 1.0; g.scale(s, s * (0.85 + r() * 0.4), s); g.rotateY(r() * 6.28); g.translate((r() - 0.5) * 1.9, 0, (r() - 0.5) * 1.9); parts.push(g);
     }
     const out = mergeGeometries(parts, false)!; out.computeBoundingSphere(); return out;
   });
   for (const m of new Set(gv.flatMap(v => v.mats))) { const sm = m as THREE.MeshStandardMaterial; if (sm.color) sm.color.setRGB(1.3, 1.32, 1.12); }
-  Object.assign(KINDS.grass, { geo: () => grassPatch, mat: () => gv[0].mats[0], far: [14, 24, 36][GFX.t], tint: (d: IslandDef, r: () => number) => ({ Mountain: '#ffffff', Frozen: '#e4ece8', Desert: '#f0e0b0', Slime: '#eaffc8', Lava: '#a09888', Diamond: '#f0fff4' } as Record<Biome, string>)[d.biome] ?? (r() > 2 ? '' : '#fff') });
+  Object.assign(KINDS.grass, { geo: () => grassPatch, mat: () => gv[0].mats[0], far: [12, 18, 26][GFX.t], tint: (d: IslandDef, r: () => number) => ({ Mountain: '#ffffff', Frozen: '#e4ece8', Desert: '#f0e0b0', Slime: '#eaffc8', Lava: '#a09888', Diamond: '#f0fff4' } as Record<Biome, string>)[d.biome] ?? (r() > 2 ? '' : '#fff') });
   const shrubs = A.variants.shrub, ferns = A.variants.fern;
   const bushGeo = cg('pr-bush', () => { const g = mergeGeometries([fitted(shrubs[0], 1.3), ...ferns.slice(0, 2).map((f, i) => { const x = fitted(f, 0.8); x.translate(i ? 0.6 : -0.5, 0, i ? -0.4 : 0.5); return x; })], true)!; g.computeBoundingSphere(); return g; });
-  Object.assign(KINDS.bush, { geo: () => bushGeo, mat: () => [shrubs[0].mats[0], ferns[0].mats[0], ferns[1].mats[0]], lowGeo: undefined, cards: false, far: 65, tint: (d: IslandDef) => ({ Mountain: '#ffffff', Frozen: '#d8e4dc', Desert: '#e8e0b8', Slime: '#e8ffcc', Lava: '#8a8070', Diamond: '#f8e8ff' } as Record<Biome, string>)[d.biome] });
+  Object.assign(KINDS.bush, { geo: () => bushGeo, mat: () => [shrubs[0].mats[0], ferns[0].mats[0], ferns[1].mats[0]], lowGeo: undefined, cards: false, far: 36, tint: (d: IslandDef) => ({ Mountain: '#ffffff', Frozen: '#d8e4dc', Desert: '#e8e0b8', Slime: '#e8ffcc', Lava: '#8a8070', Diamond: '#f8e8ff' } as Record<Biome, string>)[d.biome] });
   if (has('rock')) {
     const slimeRock = lodOf('rock', 0).mats.map(m => { const c = (m as THREE.MeshStandardMaterial).clone(); c.color.set('#9ab868'); c.roughness = 0.12; c.roughnessMap = null; c.envMapIntensity = 1.4; return c; });
     Object.assign(KINDS.slimepod, { geo: mg('rock', 0, 1.4, true), mat: () => slimeRock });
