@@ -75,6 +75,7 @@ export class Game {
   reflection: PlanarReflection | null = null;
   private camLook = new THREE.Vector3();
   private camLookInit = false;
+  private cameraLastTarget = new THREE.Vector3();
   constructor(public renderer: THREE.WebGLRenderer, public quality: Quality, canvas: HTMLCanvasElement) {
     this.camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.2, 14000);
     this.camera.layers.enable(LAYER_NO_REFLECT);
@@ -130,6 +131,7 @@ export class Game {
     progress(0.93, 'Waking the Lil Foots…');
     this.setupPlayer();
     this.setupNPCs();
+    this.prepareStartingView();
     this.setupWeather();
     this.hud.buildWorldMap(this.terrain.heightTex);
     this.load();
@@ -191,6 +193,7 @@ export class Game {
       // the resident's own cabin
       const rot = Math.atan2(d.cx - site.x, d.cz - site.z) + Math.PI;
       const hut = this.placeStructure('home', site.x, site.y + 0.05, site.z, rot, false);
+      if (d.idx === 0) this.homeCabin = hut;
       const front = new THREE.Vector3(Math.sin(rot) * 4.5, 0, Math.cos(rot) * 4.5).add(site);
       front.y = this.groundAt(front.x, front.z);
       const foot = new LilFoot(d.resident.traits, GFX.t);
@@ -201,6 +204,50 @@ export class Game {
       this.npcs.push({ foot, def: d, home: front.clone(), target: front.clone(), wait: 2, tag, yaw: rot });
       void hut;
     }
+  }
+
+  private homeCabin: Placed | null = null;
+  private startingCamYaw = 0;
+  private prepareStartingView() {
+    const cabin = this.homeCabin as Placed | null;
+    const base = this.camYaw;
+    // Keep the usual view toward the next island unless the resident's cabin blocks it.
+    const cabinBlocks = (yaw: number) => {
+      if (!cabin) return false;
+      for (const offset of [-0.65, -0.32, 0, 0.32, 0.65]) {
+        for (let d = 1; d <= 9; d += 0.5) {
+          const side = offset * d;
+          const x = this.spawn.x + Math.sin(yaw) * d + Math.cos(yaw) * side;
+          const z = this.spawn.z + Math.cos(yaw) * d - Math.sin(yaw) * side;
+          const dx = x - cabin.x, dz = z - cabin.z;
+          const lx = dx * Math.cos(cabin.rot) - dz * Math.sin(cabin.rot);
+          const lz = dx * Math.sin(cabin.rot) + dz * Math.cos(cabin.rot);
+          if (Math.abs(lx) < 3.3 && Math.abs(lz) < 3.1) return true;
+        }
+      }
+      return false;
+    };
+    // Prefer the default direction, avoiding cabins and placing the camera over dry ground.
+    let best = base, bestScore = Infinity;
+    for (let i = 0; i < 16; i++) {
+      const delta = (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 8;
+      const yaw = base + delta;
+      const x = this.spawn.x + Math.sin(yaw) * 6.2, z = this.spawn.z + Math.cos(yaw) * 6.2;
+      let score = Math.abs(delta) * 0.7 + (cabinBlocks(yaw) ? 100 : 0);
+      if (this.groundAt(x, z) < 0.2) score += 1;
+      for (const n of this.props.islands[0]?.nodes ?? []) {
+        if (KINDS[n.kind].under || !KINDS[n.kind].collide) continue;
+        const rx = n.pos.x - this.spawn.x, rz = n.pos.z - this.spawn.z;
+        const along = rx * Math.sin(yaw) + rz * Math.cos(yaw);
+        const side = Math.abs(rx * Math.cos(yaw) - rz * Math.sin(yaw));
+        if (along > -1 && along < 9 && side < 3.5) score += 0.12;
+      }
+      if (score < bestScore) { bestScore = score; best = yaw; }
+    }
+    this.camYaw = best;
+    this.startingCamYaw = best;
+    this.facing = best - Math.PI;
+    this.props.clearStartingView(this.spawn, best, cabin);
   }
 
   private setupWeather() {
@@ -678,10 +725,16 @@ export class Game {
     const headUnder = this.mode === 'swim' && target.y < ws - 0.2;
     if (!headUnder && cam.y < ws + 0.45) cam.y = ws + 0.45;
     if (headUnder && cam.y > ws - 0.35) cam.y = ws - 0.35;
-    // smooth, slightly lagging third-person camera
-    this.camera.position.lerp(cam, Math.min(1, dt * 7.5));
-    if (!this.camLookInit) { this.camLook.copy(target); this.camLookInit = true; }
-    this.camLook.lerp(target, Math.min(1, dt * 11));
+    // smooth, slightly lagging third-person camera; place it immediately at startup or after a long teleport
+    if (!this.camLookInit || this.cameraLastTarget.distanceTo(target) > 25) {
+      this.camera.position.copy(cam);
+      this.camLook.copy(target);
+      this.camLookInit = true;
+    } else {
+      this.camera.position.lerp(cam, Math.min(1, dt * 7.5));
+      this.camLook.lerp(target, Math.min(1, dt * 11));
+    }
+    this.cameraLastTarget.copy(target);
     this.camera.lookAt(this.camLook);
   }
 
@@ -757,6 +810,11 @@ export class Game {
     if (s.stats) Object.assign(this.stats, s.stats);
     if (s.cam) { this.camYaw = s.cam[0]; this.camPitch = s.cam[1]; }
     if (s.pos) this.setPos(s.pos[0], s.pos[1] + 0.3, s.pos[2]); else this.setPos(this.spawn.x, this.spawn.y + 0.3, this.spawn.z);
+    // A returning player who is still at the starting point gets the cleared opening view.
+    if (!s.pos || Math.hypot(s.pos[0] - this.spawn.x, s.pos[2] - this.spawn.z) < 3) {
+      this.camYaw = this.startingCamYaw;
+      this.camPitch = 0.32;
+    }
     setTimeout(() => this.hud.toast('💾 Welcome back! Progress restored.'), 600);
   }
   resetSave() { localStorage.removeItem(SAVE_KEY); }

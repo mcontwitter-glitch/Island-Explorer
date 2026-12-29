@@ -101,5 +101,5 @@ body.touch #topleft, body.touch #topright { top: max(10px, env(safe-area-inset-t
   body.touch #joystick { width: 120px; height: 120px; bottom: 30px; }
   body.touch #touchbtns { grid-template-columns: repeat(3, 52px); gap: 8px; bottom: 14px; }
   body.touch #touchbtns button { width: 52px; height: 52px; font-size: 20px; }
-  body.touch #prompt { bottom: 150px; }
+  body.touch #prompt { bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 38vw; font-size: 13px; white-space: normal; text-align: center; }
 }

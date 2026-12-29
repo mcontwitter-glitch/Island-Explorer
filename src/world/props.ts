@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Collider } from '@dimforge/rapier3d-compat';
-import { IslandDef, PropKind, Biome, sampleIsland } from './islandgen';
+import { IslandDef, PropKind, Biome, sampleIsland, islandHeight } from './islandgen';
 import * as G from './propgeo';
 import * as HD from './hdgeo';
 import { GFX } from '../core/quality';
@@ -292,6 +292,68 @@ export class Props {
     const c = K.collide!;
     if (c.type === 'cyl') return this.physics.fixedCylinder(x, y + (c.h! * s) / 2, z, (c.h! * s) / 2, c.r * s);
     return this.physics.fixedBall(x, y + c.r * s * 0.3, z, c.r * s);
+  }
+
+  /** Open a small view around the starting point by moving nearby vegetation to its edge. */
+  clearStartingView(start: THREE.Vector3, yaw: number, cabin: { x: number; z: number } | null) {
+    const ip = this.islands[0];
+    if (!ip) return 0;
+    const bx = Math.sin(yaw), bz = Math.cos(yaw);
+    const changed = new Set<THREE.InstancedMesh>();
+    const ax = start.x - bx * 2, az = start.z - bz * 2;
+    const ex = start.x + bx * 11, ez = start.z + bz * 11;
+    const corridor = (x: number, z: number) => {
+      const dx = ex - ax, dz = ez - az;
+      const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+      const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+      const width = 3.0 + 2.5 * t;
+      return d < width || Math.hypot(x - start.x, z - start.z) < 2.4;
+    };
+    let moved = 0;
+    for (let j = 0; j < ip.nodes.length; j++) {
+      const n = ip.nodes[j];
+      if (KINDS[n.kind].under || n.kind === 'shell' || n.kind === 'mushroom' || n.kind === 'slimepod') continue;
+      if (Math.hypot(n.pos.x - start.x, n.pos.z - start.z) > 18) continue;
+      const geo = n.meshes[0].geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      const center = geo.boundingBox!.getCenter(new THREE.Vector3()).applyMatrix4(n.matrix);
+      // Check the canopy as well, since some models extend to one side of their trunk.
+      const cx = center.x, cz = center.z;
+      if (!corridor(n.pos.x, n.pos.z) && !corridor(cx, cz)) continue;
+
+      const pos = new THREE.Vector3(), quat = new THREE.Quaternion(), scale = new THREE.Vector3();
+      n.matrix.decompose(pos, quat, scale);
+      const baseAngle = Math.atan2(n.pos.z - start.z, n.pos.x - start.x);
+      let destination: THREE.Vector3 | null = null;
+      search: for (const radius of [10.5, 12, 13.5, 15, 17]) {
+        for (let k = 0; k < 12; k++) {
+          const a = baseAngle + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * Math.PI / 6;
+          const x = start.x + Math.cos(a) * radius, z = start.z + Math.sin(a) * radius;
+          const h = islandHeight(ip.def, x, z);
+          if (h < 0.6 || corridor(x, z)) continue;
+          if (corridor(x + center.x - n.pos.x, z + center.z - n.pos.z)) continue;
+          if (cabin && Math.hypot(x - cabin.x, z - cabin.z) < 5) continue;
+          destination = new THREE.Vector3(x, h, z);
+          break search;
+        }
+      }
+      this.physics.remove(n.collider); n.collider = null;
+      if (destination) {
+        const oldH = islandHeight(ip.def, n.pos.x, n.pos.z);
+        pos.set(destination.x, destination.y + (pos.y - oldH), destination.z);
+        n.matrix.compose(pos, quat, scale);
+        n.pos.copy(destination);
+        for (const m of n.meshes) { m.setMatrixAt(n.index, n.matrix); m.instanceMatrix.needsUpdate = true; changed.add(m); }
+        if (KINDS[n.kind].collide) n.collider = this.makeCollider(KINDS[n.kind], n.pos.x, n.pos.y, n.pos.z, n.scale);
+        for (const k of ip.kinds) if (n.meshes.includes(k.high)) k.r = Math.max(k.r, Math.hypot(destination.x - k.cx, destination.z - k.cz));
+      } else {
+        for (const m of n.meshes) { m.setMatrixAt(n.index, ZERO); m.instanceMatrix.needsUpdate = true; }
+        n.respawnAt = Infinity;
+      }
+      moved++;
+    }
+    for (const m of changed) m.computeBoundingSphere();
+    return moved;
   }
 
   /** distance-based visibility + LOD swap */
