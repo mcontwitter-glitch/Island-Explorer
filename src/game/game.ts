@@ -183,8 +183,8 @@ export class Game {
     this.cc = this.physics.world.createCharacterController(0.03);
     this.cc.enableAutostep(0.5, 0.25, false);
     this.cc.enableSnapToGround(0.5);
-    this.cc.setMaxSlopeClimbAngle(52 * Math.PI / 180);
-    this.cc.setMinSlopeSlideAngle(62 * Math.PI / 180);
+    this.cc.setMaxSlopeClimbAngle(56 * Math.PI / 180); // was 52: a little more forgiving on rough hillsides
+    this.cc.setMinSlopeSlideAngle(66 * Math.PI / 180);
     this.cc.setApplyImpulsesToDynamicBodies(false);
     this.player = new LilFoot(roster.player.traits, GFX.t, true);
     this.player.root.traverse(o => { (o as THREE.Mesh).castShadow = true; });
