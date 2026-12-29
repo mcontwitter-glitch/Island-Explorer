@@ -31,7 +31,7 @@ for (const L of layersArg.split(',')) {
         const h = d[0]; const sx = g.spawn.x, sz = g.spawn.z; const ox = sx - h.cx, oz = sz - h.cz, l = Math.hypot(ox, oz); const ux = ox / l, uz = oz / l;
         g.debug.teleport(sx, g.spawn.y + 0.2, sz); g.camYaw = g.startingCamYaw; g.facing = g.startingCamYaw - Math.PI;
         if (v === 'sea') g.debug.freeCam([sx + ux * 14, Math.max(g.spawn.y, 1) + 5, sz + uz * 14], [sx + ux * 120 + uz * 30, -6, sz + uz * 120 - ux * 30]);
-        else { const f = g.campfire ? g.campfire.position : g.spawn; const dx = f.x - sx, dz = f.z - sz, dl = Math.hypot(dx, dz) || 1; g.debug.freeCam([f.x - dx / dl * 5.2 + dz / dl * 1.5, f.y + 2.2, f.z - dz / dl * 5.2 - dx / dl * 1.5], [f.x * 0.6 + sx * 0.4, f.y + 0.4, f.z * 0.6 + sz * 0.4]); }
+        else { const f = g.campSpot || g.spawn; const c = g.homeCabin || { x: sx + 5, z: sz }; const dx = f.x - c.x, dz = f.z - c.z, dl = Math.hypot(dx, dz) || 1; g.debug.freeCam([f.x + dx / dl * 4.6 - dz / dl * 1.2, f.y + 2.0, f.z + dz / dl * 4.6 + dx / dl * 1.2], [f.x - dx / dl * 1.5, f.y + 0.5, f.z - dz / dl * 1.5]); }
       }
       else if (v === 'cabin') { const c = g.homeCabin; const a = c.rot + 0.55; const p = [c.x + Math.sin(a) * 11, c.y + 3.2, c.z + Math.cos(a) * 11]; g.debug.teleport(g.spawn.x, g.spawn.y + 0.2, g.spawn.z); g.debug.freeCam(p, [c.x, c.y + 1.4, c.z]); }
       else if (v === 'coast') { const h = d[0]; const sx = g.spawn.x, sz = g.spawn.z; const ox = sx - h.cx, oz = sz - h.cz, l = Math.hypot(ox, oz); const ux = ox / l, uz = oz / l; g.debug.teleport(sx, g.spawn.y + 0.2, sz); g.debug.freeCam([sx + ux * 38 + uz * 14, 7, sz + uz * 38 - ux * 14], [sx - ux * 10, 2.5, sz - uz * 10]); }

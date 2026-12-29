@@ -254,26 +254,30 @@ export class Game {
     this.startingCamYaw = best;
     this.facing = best - Math.PI;
     this.props.clearStartingView(this.spawn, best, cabin);
-    if (on(1)) this.placeCampfire();
+    this.placeCampfire();
   }
 
   /** layer 1: a scanned stone fire pit beside the starting beach (layer 5 lights it); visual only, no collider */
   campfire: THREE.Group | null = null;
+  campSpot: THREE.Vector3 | null = null;
   storm: Storm | null = null;
   private placeCampfire() {
     const fx = -Math.sin(this.startingCamYaw), fz = -Math.cos(this.startingCamYaw); // the way Lil Foot faces at the start
     const sx = Math.cos(this.startingCamYaw), sz = -Math.sin(this.startingCamYaw);
-    let pos: THREE.Vector3 | null = null;
-    for (const [f, s] of [[3.2, -2.1], [3.2, 2.1], [4.4, -2.6], [4.4, 2.6], [2.4, -2.8], [2.4, 2.8], [5.5, 0]]) {
+    let pos: THREE.Vector3 | null = null, best = 1e9;
+    // the most level dry spot a few metres from Lil Foot, preferring the side he faces, clear of the cabin and the path to it
+    for (let r = 2.6; r <= 6.2; r += 0.9) for (let k = 0; k < 16; k++) {
+      const a = k / 16 * Math.PI * 2, f = Math.cos(a) * r, s = Math.sin(a) * r;
       const x = this.spawn.x + fx * f + sx * s, z = this.spawn.z + fz * f + sz * s, h = this.groundAt(x, z);
       if (h < 0.35) continue;
       if (this.homeCabin && Math.hypot(x - this.homeCabin.x, z - this.homeCabin.z) < 4.2) continue;
-      // keep it fairly level
       const sl = Math.abs(this.groundAt(x + 0.8, z) - this.groundAt(x - 0.8, z)) + Math.abs(this.groundAt(x, z + 0.8) - this.groundAt(x, z - 0.8));
-      if (sl > 0.9) continue;
-      pos = new THREE.Vector3(x, h, z); break;
+      const score = sl + r * 0.08 - f * 0.05;
+      if (score < best) { best = score; pos = new THREE.Vector3(x, h, z); }
     }
     if (!pos) return;
+    this.campSpot = pos; // also known at ?L=0 so before/after shots share the camera
+    if (!on(1)) return;
     const g = new THREE.Group(); g.name = 'campfire'; g.position.copy(pos);
     addScan(g, 'stone_fire_pit', 1.3, 0, -0.08, 0, 0.3, true);
     addScan(g, 'dry_branches_medium_01', 0.75, 0, 0.02, 0, 1.2, true);

@@ -89,11 +89,11 @@ function patchMaterial(m: THREE.MeshStandardMaterial, ground: boolean) {
   m.onBeforeCompile = (sh, r) => {
     prev?.call(m, sh, r);
     Object.assign(sh.uniforms, detail);
-    if (!sh.vertexShader.includes('#include <project_vertex>') || !sh.fragmentShader.includes('#include <normal_fragment_maps>')) { stormStats.skipped++; return; }
+    if (!sh.vertexShader.includes('#include <project_vertex>') || !sh.fragmentShader.includes('#include <emissivemap_fragment>')) { stormStats.skipped++; return; }
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vStW;')
       .replace('#include <project_vertex>', '#include <project_vertex>\n{ vec4 sw = vec4(transformed, 1.0);\n#ifdef USE_INSTANCING\nsw = instanceMatrix * sw;\n#endif\nvStW = (modelMatrix * sw).xyz; }');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vStW; uniform sampler2D uDetN; uniform sampler2D uDetR; uniform sampler2D uDetC; uniform float uDetScale; uniform float uWet;' + TRI)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
 {
   vec3 nW = normalize((vec4(normal, 0.0) * viewMatrix).xyz);
   vec3 bw = pow(abs(nW), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);
