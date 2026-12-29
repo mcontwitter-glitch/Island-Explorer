@@ -6,20 +6,21 @@ import type { Post } from '../core/post';
 
 interface Theme { sun: string; sunI: number; fog: string; fogD: number; env: number; bg: number; tint: [number, number, number]; sat: number; con: number }
 export const THEMES: Record<string, Theme> = {
+  // saturation kept modest: above ~1.2 sunlit grass turns neon on slopes
   // home / open sea: clear tropical noon, turquoise haze, punchy but clean (leans on the tropical reference shots)
-  Home:     { sun: '#fff1da', sunI: 4.7, fog: '#a4d0ea', fogD: 0.00030, env: 0.80, bg: 1.00, tint: [0.99, 1.01, 1.01], sat: 1.30, con: 1.12 },
+  Home:     { sun: '#fff1da', sunI: 4.7, fog: '#a4d0ea', fogD: 0.00030, env: 0.80, bg: 1.00, tint: [0.99, 1.01, 1.01], sat: 1.14, con: 1.08 },
   // golden alpine afternoon, cool blue distance
-  Mountain: { sun: '#ffdcae', sunI: 5.2, fog: '#9fbcd2', fogD: 0.00055, env: 0.82, bg: 0.96, tint: [1.03, 1.00, 0.95], sat: 1.22, con: 1.17 },
+  Mountain: { sun: '#ffdcae', sunI: 5.2, fog: '#9fbcd2', fogD: 0.00055, env: 0.82, bg: 0.96, tint: [1.03, 1.00, 0.95], sat: 1.12, con: 1.14 },
   // pale low-contrast winter light, icy fog
   Frozen:   { sun: '#e2ecff', sunI: 4.3, fog: '#d2e2f2', fogD: 0.00095, env: 1.05, bg: 1.06, tint: [0.93, 0.99, 1.09], sat: 0.98, con: 1.06 },
   // hot amber sun, dusty haze
   Desert:   { sun: '#ffcf94', sunI: 5.9, fog: '#e6c69c', fogD: 0.00075, env: 0.80, bg: 1.00, tint: [1.09, 1.00, 0.86], sat: 1.12, con: 1.20 },
   // humid toxic-green swamp light
-  Slime:    { sun: '#e4ffb0', sunI: 4.3, fog: '#9cc48c', fogD: 0.00110, env: 0.78, bg: 0.90, tint: [0.94, 1.07, 0.91], sat: 1.30, con: 1.12 },
+  Slime:    { sun: '#e4ffb0', sunI: 4.3, fog: '#9cc48c', fogD: 0.00110, env: 0.78, bg: 0.90, tint: [0.95, 1.04, 0.93], sat: 1.10, con: 1.10 },
   // ember-red sun through ash, dark smoky haze
   Lava:     { sun: '#ff935a', sunI: 4.1, fog: '#6a463a', fogD: 0.00135, env: 0.55, bg: 0.68, tint: [1.13, 0.92, 0.83], sat: 1.18, con: 1.24 },
   // crisp lilac-white jewel light
-  Diamond:  { sun: '#f4ecff', sunI: 5.0, fog: '#c8caf2', fogD: 0.00060, env: 1.08, bg: 1.05, tint: [0.98, 0.98, 1.09], sat: 1.26, con: 1.12 },
+  Diamond:  { sun: '#f4ecff', sunI: 5.0, fog: '#c8caf2', fogD: 0.00060, env: 1.08, bg: 1.05, tint: [0.98, 0.98, 1.08], sat: 1.14, con: 1.10 },
 };
 interface Def { idx: number; biome: string; cx: number; cz: number; bound: number }
 const cA = new THREE.Color(), cB = new THREE.Color(), cS = new THREE.Color(), cF = new THREE.Color();

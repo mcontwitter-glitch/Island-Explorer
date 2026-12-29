@@ -142,6 +142,7 @@ export function buildStructure(type: StructureType): StructureModel {
       // and a tapered fieldstone chimney. Same footprint and colliders as before.
       const W = 4.6, D = 4.2, H = 2.5, r = 0.16, lo = GFX.t >= 1;
       b.box('stone', W + 0.4, 0.5, D + 0.4, 0, -0.2, 0); // core of the plinth
+      b.box('stone', W + 0.25, 1.5, D + 0.25, 0, -1.15, 0); // footing that runs into the slope, so the cabin never floats on uneven ground
       for (let ring = 0; ring < 2; ring++) {           // dressed stones around the plinth face
         const y = -0.28 + ring * 0.3, hgt = 0.28;
         for (const [len, fixed, alongX] of [[W + 0.6, D / 2 + 0.27, true], [W + 0.6, -D / 2 - 0.27, true], [D + 0.6, W / 2 + 0.27, false], [D + 0.6, -W / 2 - 0.27, false]] as [number, number, boolean][]) {
@@ -335,7 +336,7 @@ export function buildStructure(type: StructureType): StructureModel {
       b.add('plank', new THREE.BoxGeometry(1.3, 0.12, rampLen), mx, Hd / 2, mz, yaw, ang, 0);
       for (let k = 0; k < 9; k++) { const t = k / 8; b.box('dark', 1.35, 0.05, 0.06, rx * (deckR - 0.2 + run * (1 - t)), Hd * t + 0.08, rz * (deckR - 0.2 + run * (1 - t)), yaw); }
       // canopy above
-      const tm = A.models.tree_a[0]; const can = fitted(tm, 10.5); can.translate(0, -0.2, 0);
+      const tm = A.models.tree_a[0]; const can = fitted(tm, 10.5); can.translate(0, 2.6, 0); // canopy lifted clear of the hut
       const g = b.build();
       const canMesh = new THREE.Mesh(can, tm.mats);
       canMesh.castShadow = true; g.add(canMesh);
