@@ -74,6 +74,10 @@ await step('build', async () => {
   return out;
 });
 
+// The headless software renderer (SwiftShader, no GPU) draws the photoreal scene at ~0.04 fps, which starves the
+// fixed-step simulation of frames. For the time-based tests below, hide purely decorative instanced vegetation/props
+// (gameplay, physics colliders, sharks, boats and terrain stay live) unless FULL=1.
+if (!process.env.FULL) await ev(() => { const g = window.__game; g.scene.traverse(o => { if (o.isInstancedMesh || o.name === 'props') o.visible = false; }); });
 await step('boat', async () => {
   const s0 = await st();
   if (!s0.boats.length) return { ok: false, why: 'no boat' };
