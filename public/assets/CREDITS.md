@@ -46,3 +46,9 @@ wild mushrooms, corals, kelp, sea grass and buildings are generated in code unde
 - Poly Haven (CC0 1.0): coastal_cliff_01 https://polyhaven.com/a/coastal_cliff_01 -> `models/ccliff.glb` (offshore/shore boulders and islets, 2 LODs); shrub_03 https://polyhaven.com/a/shrub_03 -> `models/shrub_c.glb` (leafy bushes).
   Sources kept in reference/v7 (not shipped); optimized with gltf-transform optimize + scripts/assets/pack_models.sh.
 
+
+## Storm rebuild (visual layers 1-6)
+Poly Haven (CC0 1.0, https://polyhaven.com/license), fetched and optimized by `scripts/assets/fetch-storm.mjs` (raw sources in reference/storm/raw, not shipped):
+- Models -> `storm/*.glb` (phones: `m/storm/`): stone_fire_pit, lantern_01, barrel_01, wooden_crate_01, tree_stump_01, hatchet, wooden_bucket_01, lifebuoy, root_cluster_01, quiver_tree_02, dead_quiver_trunk, flower_gazania, flower_ursinia, dry_branches_medium_01 (each at https://polyhaven.com/a/<name>).
+- Textures -> `storm/tex/` (diffuse, OpenGL normal, AO/roughness/metal): stacked_stone_wall, fabric_pattern_07, denim_fabric, rusty_metal_02, brown_mud_leaves_01, rock_pitted_mossy (https://polyhaven.com/a/<name>).
+Storm sky, storm clouds, rain, splashes, sea chop, whitecaps, raindrop rings and the campfire flame are procedural (src/world/storm.ts, src/world/water.ts).

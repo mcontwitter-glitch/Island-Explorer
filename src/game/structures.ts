@@ -7,6 +7,16 @@ import { broadleafGeo } from '../world/hdgeo';
 import { treeMaterials } from '../world/props';
 import { GFX } from '../core/quality';
 import { pbrMaterial, A, fitted } from '../world/assets';
+import { on } from '../core/layers';
+
+/** layer 1: place a CC0 scanned prop (Poly Haven) inside a structure group; purely visual, colliders unchanged */
+export function addScan(g: THREE.Object3D, name: string, size: number, x: number, y: number, z: number, ry = 0, byWidth = false, rx = 0, rz = 0) {
+  const lod = A.models[name]?.[0]; if (!lod) return null;
+  const geo = fitted(lod, size, byWidth);
+  const m = new THREE.Mesh(geo, lod.mats); m.name = 'scan-' + name;
+  m.position.set(x, y, z); m.rotation.set(rx, ry, rz, 'YXZ'); m.castShadow = true; m.receiveShadow = true;
+  g.add(m); return m;
+}
 
 function canvasTex(w: number, h: number, draw: (x: CanvasRenderingContext2D) => void, repeat = 1) {
   const c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -169,7 +179,19 @@ export function buildStructure(type: StructureType): StructureModel {
       col.push({ x: 0, y: 1.6, z: -D / 2, hx: W / 2 + 0.2, hy: 1.4, hz: 0.18 });
       for (const s of [-1, 1]) col.push({ x: s * W / 2, y: 1.6, z: 0, hx: 0.18, hy: 1.4, hz: D / 2 + 0.2 });
       for (const s of [-1, 1]) col.push({ x: s * (W / 4 + 0.32), y: 1.6, z: D / 2, hx: (W - 1.2) / 4, hy: 1.4, hz: 0.18 });
-      return { group: b.build(), colliders: col, footprint: 3.6 };
+      const hg = b.build();
+      if (on(1)) {
+        // lived-in dressing: scanned barrel, crate, bucket, chopping stump with hatchet, kindling and a porch lantern
+        addScan(hg, 'barrel_01', 0.92, W / 2 + 0.5, 0, D / 2 + 0.15, 0.4);
+        addScan(hg, 'wooden_bucket_01', 0.42, W / 2 + 0.55, 0, D / 2 + 0.85, 1.1);
+        addScan(hg, 'wooden_crate_01', 0.85, W / 2 + 0.5, 0, D / 2 - 0.95, Math.PI / 2 + 0.15, true);
+        addScan(hg, 'wooden_crate_01', 0.8, W / 2 + 0.5, 0.36, D / 2 - 0.9, Math.PI / 2 - 0.1, true);
+        addScan(hg, 'tree_stump_01', 1.0, -W / 2 - 0.9, -0.12, D / 2 + 1.0, 0.7, true);
+        addScan(hg, 'hatchet', 0.42, -W / 2 - 0.85, 0.42, D / 2 + 1.0, 0.3, false, 0.35, 0.0);
+        addScan(hg, 'dry_branches_medium_01', 1.1, -W / 2 - 0.4, 0, D / 2 - 0.5, 1.9, true);
+        addScan(hg, 'lantern_01', 0.34, 0.95, 1.86, D / 2 + 0.22, 0.2);
+      }
+      return { group: hg, colliders: col, footprint: 3.6 };
     }
     case 'dock': {
       const L = 12, W = 2.4;
@@ -185,12 +207,14 @@ export function buildStructure(type: StructureType): StructureModel {
       for (let z = 0.3; z <= L; z += 2.2) b.cyl('log', 0.07, 0.07, 0.9, W / 2 + 0.05, 0.45, z);
       col.push({ x: 0, y: -0.1, z: L / 2, hx: W / 2, hy: 0.1, hz: L / 2 });
       col.push({ x: W / 2 + 0.05, y: 0.5, z: L / 2, hx: 0.06, hy: 0.5, hz: L / 2 });
-      return { group: b.build(), colliders: col, footprint: 2 };
+      const dg = b.build();
+      if (on(1)) { addScan(dg, 'lifebuoy', 0.8, W / 2 + 0.14, 0.62, 4.6, Math.PI / 2); addScan(dg, 'barrel_01', 0.9, -0.62, 0.03, L - 0.9, 0.6); addScan(dg, 'wooden_bucket_01', 0.4, -0.5, 0.03, L - 1.8, 0.2); }
+      return { group: dg, colliders: col, footprint: 2 };
     }
     case 'treehouse': {
       const Hd = 4.6;
       b.cyl('log', 1.0, 0.75, 9, 0, 4.5, 0, 0, 0, 0, 14);
-      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; b.cyl('log', 0.45, 0.2, 2.2, Math.cos(a) * 1.1, 0.3, Math.sin(a) * 1.1, Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); }
+      if (!on(1)) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; b.cyl('log', 0.45, 0.2, 2.2, Math.cos(a) * 1.1, 0.3, Math.sin(a) * 1.1, Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); }
       // octagonal deck
       const deckR = 3.2;
       b.add('plank', new THREE.CylinderGeometry(deckR, deckR, 0.18, 8), 0, Hd, 0);
@@ -219,6 +243,7 @@ export function buildStructure(type: StructureType): StructureModel {
       const g = b.build();
       const canMesh = new THREE.Mesh(can, tm.mats);
       canMesh.castShadow = true; g.add(canMesh);
+      if (on(1)) { addScan(g, 'root_cluster_01', 4.6, 0, -0.15, 0, 0.4, true); addScan(g, 'barrel_01', 0.8, -1.4, Hd + 0.09, 0.6, 0.3); addScan(g, 'lantern_01', 0.3, 0.2, Hd + 0.09, 1.3, 0.8); }
       col.push({ x: 0, y: 3, z: 0, hx: 0.85, hy: 3, hz: 0.85 });
       col.push({ x: 0, y: Hd, z: 0, hx: deckR * 0.75, hy: 0.09, hz: deckR * 0.75, ry: Math.PI / 8 });
       col.push({ x: -0.6, y: Hd + 1.1, z: -1.0, hx: 1.2, hy: 1.0, hz: 1.0 });
@@ -267,11 +292,17 @@ export function buildStructure(type: StructureType): StructureModel {
         for (let i = 0; i < SN; i++) for (let j = 0; j <= i; j++) { const a = row(i) + j, b2 = row(i + 1) + j, c2 = row(i + 1) + j + 1; si.push(a, b2, c2); if (j < i) si.push(a, c2, a + 1); }
         sailGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sailGeo.setAttribute('uv', new THREE.Float32BufferAttribute(su, 2)); sailGeo.setIndex(si); sailGeo.computeVertexNormals(); }
       const sailM = new THREE.Mesh(sailGeo, structureMaterials().sail); sailM.name = 'sail'; sailM.castShadow = true; g.add(sailM);
+      if (on(1)) { addScan(g, 'wooden_bucket_01', 0.36, 0.35, -0.55, -1.0, 0.4); addScan(g, 'lantern_01', 0.28, -0.4, -0.12, 0.9, 1.2); }
       return { group: g, colliders: [], footprint: 2.5 };
     }
     case 'lamp': {
       b.cyl('stone', 0.32, 0.22, 1.6, 0, 0.8, 0, 0, 0, 0, 8);
-      b.add('crystal', new THREE.OctahedronGeometry(0.28, 0), 0, 1.95, 0);
+      if (!on(1)) b.add('crystal', new THREE.OctahedronGeometry(0.28, 0), 0, 1.95, 0);
+      else for (let k = 0; k < 6; k++) { // faceted quartz points instead of one octahedron
+        const h = k ? 0.22 + 0.12 * ((k * 37) % 5) / 5 : 0.5, r = k ? 0.045 : 0.08, a = k * 1.13, tilt = k ? 0.45 : 0;
+        const pr = new THREE.CylinderGeometry(r, r, h, 6); pr.translate(0, h / 2, 0); const tip = new THREE.ConeGeometry(r, r * 2.2, 6); tip.translate(0, h + r * 1.1, 0);
+        for (const gg of [pr, tip]) b.add('crystal', gg, Math.cos(a) * (k ? 0.07 : 0), 1.64, Math.sin(a) * (k ? 0.07 : 0), a, tilt * Math.sin(a), tilt * Math.cos(a));
+      }
       b.cyl('dark', 0.3, 0.3, 0.08, 0, 1.62, 0, 0, 0, 0, 8);
       col.push({ x: 0, y: 0.8, z: 0, hx: 0.3, hy: 0.8, hz: 0.3 });
       return { group: b.build(), colliders: col, footprint: 1 };

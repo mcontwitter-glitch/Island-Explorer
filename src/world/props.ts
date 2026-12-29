@@ -12,6 +12,7 @@ import { A, fitted, addWind, makeImpostor } from './assets';
 import { palmGeometry } from './palm';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as RP from './realprops';
+import { on } from '../core/layers';
 
 export const propUniforms = { uTime: { value: 0 } };
 
@@ -169,14 +170,43 @@ function applyPhotoreal() {
   const iceM = RP.iceMaterial();
   Object.assign(KINDS.icespike, { geo: () => cg('rp-ice', () => RP.iceShardGeo(0)), lowGeo: () => cg('rp-iceL', () => RP.iceShardGeo(1)), mat: () => iceM, lowMat: () => iceM, near: 50 });
   Object.assign(KINDS.mushroom, { geo: () => cg('rp-mush', () => RP.mushroomClusterGeo()), mat: () => cm('rp-mush', () => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide })) });
+  if (on(1)) stormModels(imp, mg, mm, has, soft);
   // reef life: realistic, muted natural colours
   CORALS.splice(0, CORALS.length, '#c4a684', '#a88866', '#cbb592', '#8f7a5e', '#a39a6c', '#b8907c', '#857356', '#9a7f86', '#c99a6e');
 }
 
-export interface HarvestNode { island: number; kind: PropKind; meshes: THREE.InstancedMesh[]; index: number; pos: THREE.Vector3; scale: number; respawnAt: number; matrix: THREE.Matrix4; collider: Collider | null }
+/** layer 1: remaining procedural plants swapped for CC0 scans, plus a triangle budget per kind
+ *  (per-instance LOD: detailed mesh only close by, the light LOD in the middle distance, baked impostor cards beyond). */
+function stormModels(imp: (key: string, geo: () => THREE.BufferGeometry, mats: () => THREE.Material[]) => { farGeo: () => THREE.BufferGeometry; farMat: () => THREE.Material },
+  mg: (n: string, l: number, h: number, byW?: boolean) => () => THREE.BufferGeometry, mm: (n: string, l: number) => () => THREE.Material[], has: (n: string) => boolean,
+  soft: (hexes: string[]) => (d: IslandDef, r: () => number) => string) {
+  const T = GFX.t;
+  // flowers: scanned Ursinia / Gazania clumps instead of procedural stalks
+  if (has('flower_ursinia')) Object.assign(KINDS.flower, { geo: mg('flower_ursinia', 0, 0.9, true), mat: mm('flower_ursinia', 0), far: [20, 30, 40][T], tint: soft(['#ffffff', '#fff6ee', '#f6fff0']) });
+  // desert 'cactus' -> scanned quiver tree (Aloidendron, the Namib's tree aloe); same harvest + collider
+  if (has('quiver_tree_02')) Object.assign(KINDS.cactus, { geo: mg('quiver_tree_02', 0, 3.2), mat: mm('quiver_tree_02', 0), lowGeo: undefined, lowMat: undefined, ...imp('quiver', mg('quiver_tree_02', 0, 3.2), mm('quiver_tree_02', 0)), near: 22, far: 1800, tint: soft(['#ffffff', '#fff4e8']) });
+  // lava 'charred tree' -> scanned dead quiver trunk
+  if (has('dead_quiver_trunk')) Object.assign(KINDS.deadtree, { geo: mg('dead_quiver_trunk', 0, 4.2), mat: mm('dead_quiver_trunk', 0), lowGeo: undefined, lowMat: undefined, ...imp('deadq', mg('dead_quiver_trunk', 0, 4.2), mm('dead_quiver_trunk', 0)), near: 30, far: 2000, tint: soft(['#8a7f78', '#6e6560']) });
+  // budget: trees use their 12-60k LOD1 only within ~14 m, LOD2 to ~90 m, impostors beyond
+  for (const k of ['oak', 'slimetree', 'crystaltree', 'pine', 'snowpine', 'palm'] as PropKind[]) Object.assign(KINDS[k], { near: 14, mid: 90 });
+  // bushes: scanned shrub + ferns up close, impostor cards from 10 m
+  const bush = KINDS.bush; Object.assign(bush, { ...imp('bush', bush.geo, () => bush.mat() as THREE.Material[]), near: 10, far: 70 });
+  Object.assign(KINDS.boulder, { near: 28 });
+  Object.assign(KINDS.rock, { near: 18 });
+  Object.assign(KINDS.coral, { near: 9, far: 70 });
+  Object.assign(KINDS.brain, { near: 10 });
+  Object.assign(KINDS.kelp, { near: 24 });
+  Object.assign(KINDS.mushroom, { far: 50 });
+  Object.assign(KINDS.slimepod, { far: 90, lowGeo: mg('rock', 1, 1.4, true) });
+  Object.assign(KINDS.floatrock, { lowGeo: mg('boulder_b', 1, 3, true), near: 60 });
+}
 
-interface KindRT { kind: PropKind; high: THREE.InstancedMesh; low?: THREE.InstancedMesh; lod2?: THREE.InstancedMesh; mid: number; far: number; near: number; cx: number; cz: number; r: number }
-export interface IslandProps { def: IslandDef; group: THREE.Group; kinds: KindRT[]; nodes: HarvestNode[] }
+export interface HarvestNode { island: number; kind: PropKind; meshes: THREE.InstancedMesh[]; index: number; pos: THREE.Vector3; scale: number; respawnAt: number; matrix: THREE.Matrix4; collider: Collider | null; rt?: KindRT }
+
+interface KindRT { kind: PropKind; high: THREE.InstancedMesh; low?: THREE.InstancedMesh; lod2?: THREE.InstancedMesh; mid: number; far: number; near: number; cx: number; cz: number; r: number;
+  /** layer 1+ per-instance LOD: source matrices / colours, removed flags, last band state */
+  n?: number; mats?: Float32Array; cols?: Float32Array | null; gone?: Uint8Array; band?: number; lastX?: number; lastZ?: number; dirty?: boolean }
+export interface IslandProps { def: IslandDef; group: THREE.Group; kinds: KindRT[]; nodes: HarvestNode[]; cliffs?: THREE.InstancedMesh }
 
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -184,6 +214,9 @@ const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 const TILE = 44;
 /** distance (from tile edge) under which the detailed mesh is used instead of the low one */
 const NEAR_HIGH = 110;
+/** layer 1+: per-instance distance LOD with compacted instance lists (instead of whole 44 m tiles switching at once) */
+const STORM_LOD = on(1);
+const _mv = new Float32Array(16);
 
 export class Props {
   islands: IslandProps[] = [];
@@ -194,8 +227,8 @@ export class Props {
   /** steep faces of the rocky core dressed with a CC0 cliff-face mesh (Grab3D), sunk into the heightfield */
   private addCliffs(def: IslandDef, g: THREE.Group) {
     // Home island cliffs are continuous, eroded terrain, with matching heightfield collision.
-    if (def.idx === 0) return;
-    const src = A.models.cliff_g; if (!src) return;
+    if (def.idx === 0) return undefined;
+    const src = A.models.cliff_g; if (!src) return undefined;
     const lod = src[Math.min(def.idx === 0 ? 0 : 1, src.length - 1)];
     const geo = cg('cliff-' + (def.idx === 0 ? 0 : 1), () => fitted(lod, 1, false));
     const H = (x: number, z: number) => sampleIsland(def, x, z).h;
@@ -207,7 +240,7 @@ export class Props {
       if (gr < 0.85 || r() > 0.7) continue;
       pts.push([jx, h, jz, Math.atan2(-gx, -gz), gr]);
     }
-    if (!pts.length) return;
+    if (!pts.length) return undefined;
     const n = Math.min(pts.length, def.idx === 0 ? 160 : 70);
     pts.sort(() => r() - 0.5);
     const mesh = new THREE.InstancedMesh(geo, lod.mats, n); mesh.name = 'cliff';
@@ -219,6 +252,7 @@ export class Props {
       mesh.setMatrixAt(i, _m); _c.set(tintC[def.biome]).offsetHSL(0, 0, (r() - 0.5) * 0.08); mesh.setColorAt(i, _c);
     }
     mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere(); g.add(mesh);
+    return mesh;
   }
 
   build(def: IslandDef, data: Partial<Record<PropKind, Float32Array>>) {
@@ -247,6 +281,8 @@ export class Props {
         if (lod2) lod2.name = kind + '-far';
         high.name = kind; if (low) low.name = kind + '-low';
         const tint = K.tint;
+        const [tx0, tz0] = key.split(',').map(Number);
+        const krt: KindRT = { kind, high, low, lod2, mid: (K.mid ?? 1e9) * [0.7, 1, 1.4][GFX.t], far: this.mobile ? K.far * 0.7 : K.far, near: (K.near ?? NEAR_HIGH) * [0.7, 1, 1.5][GFX.t], cx: (tx0 + 0.5) * TILE, cz: (tz0 + 0.5) * TILE, r: TILE * 0.71 };
         for (let i = 0; i < count; i++) {
           const o = offs[i];
           const x = arr[o], y = arr[o + 1], z = arr[o + 2], ry = arr[o + 3], sc = arr[o + 4];
@@ -263,7 +299,7 @@ export class Props {
               } if (kind === 'grass' || kind === 'bush' || kind === 'rock' || kind === 'boulder') _c.offsetHSL((rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.08); high.setColorAt(i, _c); low?.setColorAt(i, _c); lod2?.setColorAt(i, _c); }
           }
           if (K.harvest) {
-            const node: HarvestNode = { island: def.idx, kind, meshes: [high, low, lod2].filter(Boolean) as THREE.InstancedMesh[], index: i, pos: new THREE.Vector3(x, y, z), scale: sc, respawnAt: 0, matrix: _m.clone(), collider: null };
+            const node: HarvestNode = { island: def.idx, kind, meshes: [high, low, lod2].filter(Boolean) as THREE.InstancedMesh[], index: i, pos: new THREE.Vector3(x, y, z), scale: sc, respawnAt: 0, matrix: _m.clone(), collider: null, rt: krt };
             if (K.collide) node.collider = this.makeCollider(K, x, y, z, sc);
             ip.nodes.push(node);
           } else if (K.collide) this.makeCollider(K, x, y, z, sc);
@@ -278,11 +314,16 @@ export class Props {
         if (K.under) { high.renderOrder = 2; if (low) low.renderOrder = 2; }
         high.visible = false; if (low) low.visible = false;
         g.add(high); if (low) g.add(low);
-        const [tx, tz] = key.split(',').map(Number);
-        ip.kinds.push({ kind, high, low, lod2, mid: (K.mid ?? 1e9) * [0.7, 1, 1.4][GFX.t], far: this.mobile ? K.far * 0.7 : K.far, near: (K.near ?? NEAR_HIGH) * [0.7, 1, 1.5][GFX.t], cx: (tx + 0.5) * TILE, cz: (tz + 0.5) * TILE, r: TILE * 0.71 });
+        if (STORM_LOD) {
+          krt.n = count; krt.mats = (high.instanceMatrix.array as Float32Array).slice(0, count * 16);
+          krt.cols = high.instanceColor ? (high.instanceColor.array as Float32Array).slice(0, count * 3) : null;
+          krt.gone = new Uint8Array(count); krt.band = -2; krt.dirty = true;
+          high.instanceMatrix.setUsage(THREE.DynamicDrawUsage); low?.instanceMatrix.setUsage(THREE.DynamicDrawUsage); lod2?.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+        }
+        ip.kinds.push(krt);
       }
     }
-    this.addCliffs(def, g);
+    ip.cliffs = this.addCliffs(def, g);
     this.group.add(g);
     this.islands[def.idx] = ip;
     return ip;
@@ -344,10 +385,12 @@ export class Props {
         n.matrix.compose(pos, quat, scale);
         n.pos.copy(destination);
         for (const m of n.meshes) { m.setMatrixAt(n.index, n.matrix); m.instanceMatrix.needsUpdate = true; changed.add(m); }
+        if (n.rt?.mats) { n.matrix.toArray(_mv); n.rt.mats.set(_mv, n.index * 16); n.rt.dirty = true; }
         if (KINDS[n.kind].collide) n.collider = this.makeCollider(KINDS[n.kind], n.pos.x, n.pos.y, n.pos.z, n.scale);
         for (const k of ip.kinds) if (n.meshes.includes(k.high)) k.r = Math.max(k.r, Math.hypot(destination.x - k.cx, destination.z - k.cz));
       } else {
         for (const m of n.meshes) { m.setMatrixAt(n.index, ZERO); m.instanceMatrix.needsUpdate = true; }
+        if (n.rt?.gone) { n.rt.gone[n.index] = 1; n.rt.dirty = true; }
         n.respawnAt = Infinity;
       }
       moved++;
@@ -358,6 +401,7 @@ export class Props {
 
   /** distance-based visibility + LOD swap */
   update(cam: THREE.Vector3, now: number, underwater: boolean) {
+    if (STORM_LOD) return this.updateStorm(cam, now);
     for (const ip of this.islands) {
       if (!ip) continue;
       const di = Math.max(0, Math.hypot(cam.x - ip.def.cx, cam.z - ip.def.cz) - ip.def.bound);
@@ -376,12 +420,60 @@ export class Props {
     }
   }
 
+  /** layer 1+: bands per instance (0 high, 1 low, 2 impostor, 3 hidden); tiles fully inside one band are filled once */
+  private updateStorm(cam: THREE.Vector3, now: number) {
+    for (const ip of this.islands) {
+      if (!ip) continue;
+      const di = Math.max(0, Math.hypot(cam.x - ip.def.cx, cam.z - ip.def.cz) - ip.def.bound);
+      if (di > 3200) { if (ip.group.visible) ip.group.visible = false; }
+      else {
+        ip.group.visible = true;
+        if (ip.cliffs) ip.cliffs.visible = di < 1400;
+        for (const k of ip.kinds) {
+          const dc = Math.hypot(cam.x - k.cx, cam.z - k.cz);
+          const dMin = Math.max(0, dc - k.r), dMax = dc + k.r;
+          const hideAll = KINDS[k.kind].under && cam.y > 24;
+          const bMin = hideAll ? 3 : this.bandOf(k, dMin), bMax = hideAll ? 3 : this.bandOf(k, dMax);
+          if (bMin === bMax) { if (k.band !== bMin || k.dirty) this.fill(k, cam, bMin); }
+          else if (k.dirty || k.band !== -1 || Math.hypot(cam.x - (k.lastX ?? 1e9), cam.z - (k.lastZ ?? 1e9)) > 1.5) this.fill(k, cam, -1);
+        }
+      }
+      for (const n of ip.nodes) if (n.respawnAt && now > n.respawnAt) this.respawn(n);
+    }
+  }
+  private bandOf(k: KindRT, d: number) {
+    if (d >= k.far) return 3;
+    if (d < k.near) return 0;
+    if (k.low && d < k.mid) return 1;
+    if (k.lod2) return 2;
+    return k.low ? 1 : 0;
+  }
+  /** rebuild the compacted instance lists of one tile; band -1 = decide per instance */
+  private fill(k: KindRT, cam: THREE.Vector3, band: number) {
+    const meshes = [k.high, k.low ?? null, k.lod2 ?? null];
+    const cnt = [0, 0, 0];
+    const M = k.mats!, C = k.cols, G = k.gone!;
+    for (let i = 0; i < k.n!; i++) {
+      if (G[i]) continue;
+      const b = band >= 0 ? band : this.bandOf(k, Math.hypot(cam.x - M[i * 16 + 12], cam.z - M[i * 16 + 14]));
+      if (b > 2) continue;
+      const m = meshes[b] ?? meshes[0]!; const slot = meshes[b] ? b : 0;
+      const j = cnt[slot]++;
+      (m.instanceMatrix.array as Float32Array).set(M.subarray(i * 16, i * 16 + 16), j * 16);
+      if (C && m.instanceColor) (m.instanceColor.array as Float32Array).set(C.subarray(i * 3, i * 3 + 3), j * 3);
+    }
+    meshes.forEach((m, s) => { if (!m) return; m.count = cnt[s]; m.visible = cnt[s] > 0; if (cnt[s]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; } });
+    k.band = band; k.dirty = false; k.lastX = cam.x; k.lastZ = cam.z;
+  }
+
   harvest(n: HarvestNode, now: number) {
+    if (STORM_LOD && n.rt) { n.rt.gone![n.index] = 1; n.rt.dirty = true; this.physics.remove(n.collider); n.collider = null; n.respawnAt = now + 150 + Math.random() * 120; return; }
     for (const m of n.meshes) { m.setMatrixAt(n.index, ZERO); m.instanceMatrix.needsUpdate = true; }
     this.physics.remove(n.collider); n.collider = null;
     n.respawnAt = now + 150 + Math.random() * 120;
   }
   respawn(n: HarvestNode) {
+    if (STORM_LOD && n.rt) { n.rt.gone![n.index] = 0; n.rt.dirty = true; } else
     for (const m of n.meshes) { m.setMatrixAt(n.index, n.matrix); m.instanceMatrix.needsUpdate = true; }
     const K = KINDS[n.kind];
     if (K.collide) n.collider = this.makeCollider(K, n.pos.x, n.pos.y, n.pos.z, n.scale);

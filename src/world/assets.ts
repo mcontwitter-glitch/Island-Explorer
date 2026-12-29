@@ -6,6 +6,7 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GFX } from '../core/quality';
+import { on } from '../core/layers';
 
 export interface ModelLOD { geo: THREE.BufferGeometry; mats: THREE.Material[]; box: THREE.Box3 }
 export interface Variant { geo: THREE.BufferGeometry; mats: THREE.Material[]; box: THREE.Box3 }
@@ -32,6 +33,10 @@ export const TL = Object.fromEntries(TLAYERS.map((n, i) => [n, i])) as Record<(t
 const MODEL_FILES = ['rock', 'tree_a', 'tree_b', 'tree_c', 'fir', 'pine', 'pachira', 'boulder_a', 'boulder_b', 'driftwood', 'shell', 'pier', 'coast_rocks', 'palm_g', 'cliff_g', 'ccliff', 'shrub_c'];
 const VARIANT_FILES = ['grass_a', 'grass_b', 'fern', 'shrub', 'rocks_moss'];
 const PBR = ['planks', 'walls', 'thatch', 'bark', 'palmbark', 'roughwood', 'coral'];
+/** storm rebuild (layer 1+): extra CC0 Poly Haven scans in assets/storm/ (see scripts/assets/fetch-storm.mjs) */
+export const STORM_MODELS = ['stone_fire_pit', 'lantern_01', 'barrel_01', 'wooden_crate_01', 'tree_stump_01', 'hatchet', 'wooden_bucket_01', 'lifebuoy', 'root_cluster_01', 'quiver_tree_02', 'dead_quiver_trunk', 'flower_gazania', 'flower_ursinia', 'dry_branches_medium_01'];
+/** storm rebuild (layer 2+): extra PBR sets (diff may be missing: then only normal + roughness are used) */
+const STORM_PBR = ['stone', 'fabric', 'rope', 'metal', 'mud', 'wetrock'];
 
 /** wind sway injected into imported foliage materials; amplitude grows with height above the base */
 export const windUniforms = { uTime: { value: 0 } };
@@ -137,7 +142,7 @@ export async function loadAssets(base: string, renderer: THREE.WebGLRenderer, pr
   const AD = assetDir(base);
   const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
   const tl = new THREE.TextureLoader();
-  let done = 0; const total = MODEL_FILES.length + VARIANT_FILES.length + PBR.length + 4;
+  let done = 0; const total = MODEL_FILES.length + VARIANT_FILES.length + PBR.length + 4 + (on(1) ? STORM_MODELS.length : 0) + (on(2) ? STORM_PBR.length : 0);
   // real progress: finished files plus the downloaded fraction of the ones in flight
   const partial = new Map<string, number>();
   const emit = () => { let s = done; for (const v of partial.values()) s += v; progress(Math.min(1, s / total)); };
@@ -170,6 +175,12 @@ export async function loadAssets(base: string, renderer: THREE.WebGLRenderer, pr
     map.colorSpace = THREE.SRGBColorSpace;
     for (const t of [map, normalMap, arm]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
     A.pbr[p] = { map, normalMap, arm }; tick();
+  }));
+  if (on(1)) for (const name of STORM_MODELS) jobs.push(loader.loadAsync(`${AD}storm/${name}.glb`, onp(name)).then(g => { A.models[name] = [mergeScene(g.scene)]; tick(name); }, e => { console.warn('storm asset missing', name, e?.message); tick(name); }));
+  if (on(2)) for (const p of STORM_PBR) jobs.push(Promise.all(['diff', 'nor', 'arm'].map(s => tl.loadAsync(`${AD}storm/tex/${p}_${s}.webp`).catch(() => null))).then(([map, normalMap, arm]) => {
+    if (map) map.colorSpace = THREE.SRGBColorSpace;
+    for (const t of [map, normalMap, arm]) if (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; }
+    if (normalMap && arm) A.pbr[p] = { map: map!, normalMap, arm }; tick();
   }));
   const TS = GFX.t === 0 ? 512 : 1024;
   jobs.push(texArray(base, 'col', TS, true).then(t => { A.terrainCol = t; tick(); }));
