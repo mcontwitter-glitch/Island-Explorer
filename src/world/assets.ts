@@ -29,7 +29,7 @@ export const A = {
 export const TLAYERS = ['sand', 'wetsand', 'grass', 'rock', 'moss', 'snow', 'volcanic', 'sandstone', 'forest'] as const;
 export const TL = Object.fromEntries(TLAYERS.map((n, i) => [n, i])) as Record<(typeof TLAYERS)[number], number>;
 
-const MODEL_FILES = ['rock', 'tree_a', 'tree_b', 'tree_c', 'fir', 'pine', 'pachira', 'boulder_a', 'boulder_b', 'driftwood', 'shell', 'pier', 'coast_rocks'];
+const MODEL_FILES = ['rock', 'tree_a', 'tree_b', 'tree_c', 'fir', 'pine', 'pachira', 'boulder_a', 'boulder_b', 'driftwood', 'shell', 'pier', 'coast_rocks', 'palm_g', 'cliff_g', 'ccliff', 'shrub_c'];
 const VARIANT_FILES = ['grass_a', 'grass_b', 'fern', 'shrub', 'rocks_moss'];
 const PBR = ['planks', 'walls', 'thatch', 'bark', 'palmbark', 'roughwood', 'coral'];
 

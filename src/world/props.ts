@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Collider } from '@dimforge/rapier3d-compat';
-import { IslandDef, PropKind, Biome } from './islandgen';
+import { IslandDef, PropKind, Biome, sampleIsland } from './islandgen';
 import * as G from './propgeo';
 import * as HD from './hdgeo';
 import { GFX } from '../core/quality';
@@ -126,14 +126,16 @@ function applyPhotoreal() {
   // palms: procedural (no CC0 scan available) with bark PBR + leaflet fronds
   const palm0 = palmGeometry(0, 11), palm1 = palmGeometry(1, 11);
   for (const lod of [palm0, palm1]) for (const m of lod.mats) if ((m as THREE.MeshStandardMaterial).vertexColors) addWind(m, 0.12, 8.6);
-  Object.assign(KINDS.palm, { geo: () => palm0.geo, mat: () => palm0.mats, lowGeo: () => palm1.geo, lowMat: () => palm1.mats, ...imp('palm', () => palm1.geo, () => palm1.mats), mid: 240, cards: false, near: 24, tint: soft(['#ffffff', '#f6f8ea', '#fff8e8']) });
+  if (has('palm_g')) { for (const lod of A.models.palm_g) for (const m of lod.mats) addWind(m, 0.1, 8); Object.assign(KINDS.palm, tree('palm_g', 11.5), { near: 24, tint: soft(['#ffffff', '#f6f8ea', '#fff8e8']) }); }
+  else Object.assign(KINDS.palm, { geo: () => palm0.geo, mat: () => palm0.mats, lowGeo: () => palm1.geo, lowMat: () => palm1.mats, ...imp('palm', () => palm1.geo, () => palm1.mats), mid: 240, cards: false, near: 24, tint: soft(['#ffffff', '#f6f8ea', '#fff8e8']) });
   // rocks / boulders: photoscans, biome tint kept subtle
   const ROCK_PR: Record<Biome, string> = { Mountain: '#ffffff', Frozen: '#d4dce8', Desert: '#ffd6b8', Slime: '#dfe8cf', Lava: '#6a6460', Diamond: '#f4f0ff' };
   const rv = A.variants.rocks_moss;
   const bigRock = rv.reduce((a, b) => (b.box.max.y - b.box.min.y > a.box.max.y - a.box.min.y ? b : a));
   if (has('rock')) Object.assign(KINDS.rock, { geo: mg('rock', 0, 1.5, true), mat: mm('rock', 0), lowGeo: mg('rock', 1, 1.5, true), lowMat: mm('rock', 1), near: 34, tint: (d: IslandDef) => ROCK_PR[d.biome] });
   else Object.assign(KINDS.rock, { geo: () => cg('pr-rock', () => fitted(bigRock, 1.5, true)), mat: () => bigRock.mats, lowGeo: undefined, tint: (d: IslandDef) => ROCK_PR[d.biome] });
-  Object.assign(KINDS.boulder, { geo: mg('boulder_a', 0, 3.8, true), mat: mm('boulder_a', 0), lowGeo: mg('boulder_a', 1, 3.8, true), lowMat: mm('boulder_a', 1), near: 70, tint: (d: IslandDef) => ROCK_PR[d.biome] });
+  if (has('ccliff')) Object.assign(KINDS.boulder, { geo: mg('ccliff', 0, 4.6, true), mat: mm('ccliff', 0), lowGeo: mg('ccliff', 1, 4.6, true), lowMat: mm('ccliff', 1), near: 90, tint: (d: IslandDef) => ROCK_PR[d.biome] });
+  else Object.assign(KINDS.boulder, { geo: mg('boulder_a', 0, 3.8, true), mat: mm('boulder_a', 0), lowGeo: mg('boulder_a', 1, 3.8, true), lowMat: mm('boulder_a', 1), near: 70, tint: (d: IslandDef) => ROCK_PR[d.biome] });
   // floating rocks (island trait): real boulders, hovering
   Object.assign(KINDS.floatrock, { geo: mg('boulder_b', 0, 3, true), mat: () => lodOf('boulder_b', 0).mats.map(m => { const c = m.clone(); return c; }) });
   // ground cover
@@ -153,8 +155,9 @@ function applyPhotoreal() {
   for (const m of new Set(gv.flatMap(v => v.mats))) { const sm = m as THREE.MeshStandardMaterial; if (sm.color) sm.color.setRGB(1.3, 1.32, 1.12); }
   Object.assign(KINDS.grass, { geo: () => grassPatch, mat: () => gv[0].mats[0], far: [12, 18, 26][GFX.t], tint: (d: IslandDef, r: () => number) => ({ Mountain: '#ffffff', Frozen: '#e4ece8', Desert: '#f0e0b0', Slime: '#eaffc8', Lava: '#a09888', Diamond: '#f0fff4' } as Record<Biome, string>)[d.biome] ?? (r() > 2 ? '' : '#fff') });
   const shrubs = A.variants.shrub, ferns = A.variants.fern;
-  const bushGeo = cg('pr-bush', () => { const g = mergeGeometries([fitted(shrubs[0], 1.3), ...ferns.slice(0, 2).map((f, i) => { const x = fitted(f, 0.8); x.translate(i ? 0.6 : -0.5, 0, i ? -0.4 : 0.5); return x; })], true)!; g.computeBoundingSphere(); return g; });
-  Object.assign(KINDS.bush, { geo: () => bushGeo, mat: () => [shrubs[0].mats[0], ferns[0].mats[0], ferns[1].mats[0]], lowGeo: undefined, cards: false, far: 36, tint: (d: IslandDef) => ({ Mountain: '#ffffff', Frozen: '#d8e4dc', Desert: '#e8e0b8', Slime: '#e8ffcc', Lava: '#8a8070', Diamond: '#f8e8ff' } as Record<Biome, string>)[d.biome] });
+  const bushMain = A.models.shrub_c ? A.models.shrub_c[0] : shrubs[0];
+  const bushGeo = cg('pr-bush', () => { const g = mergeGeometries([fitted(bushMain, 1.6), ...ferns.slice(0, 2).map((f, i) => { const x = fitted(f, 0.8); x.translate(i ? 0.6 : -0.5, 0, i ? -0.4 : 0.5); return x; })], true)!; g.computeBoundingSphere(); return g; });
+  Object.assign(KINDS.bush, { geo: () => bushGeo, mat: () => [bushMain.mats[0], ferns[0].mats[0], ferns[1].mats[0]], lowGeo: undefined, cards: false, far: 36, tint: (d: IslandDef) => ({ Mountain: '#ffffff', Frozen: '#d8e4dc', Desert: '#e8e0b8', Slime: '#e8ffcc', Lava: '#8a8070', Diamond: '#f8e8ff' } as Record<Biome, string>)[d.biome] });
   if (has('rock')) {
     const slimeRock = lodOf('rock', 0).mats.map(m => { const c = (m as THREE.MeshStandardMaterial).clone(); c.color.set('#9ab868'); c.roughness = 0.12; c.roughnessMap = null; c.envMapIntensity = 1.4; return c; });
     Object.assign(KINDS.slimepod, { geo: mg('rock', 0, 1.4, true), mat: () => slimeRock });
@@ -186,6 +189,35 @@ export class Props {
   islands: IslandProps[] = [];
   group = new THREE.Group();
   constructor(private physics: Physics, private mobile: boolean) { this.group.name = 'props'; applyPhotoreal(); }
+
+
+  /** steep faces of the rocky core dressed with a CC0 cliff-face mesh (Grab3D), sunk into the heightfield */
+  private addCliffs(def: IslandDef, g: THREE.Group) {
+    const src = A.models.cliff_g; if (!src) return;
+    const lod = src[Math.min(def.idx === 0 ? 0 : 1, src.length - 1)];
+    const geo = cg('cliff-' + (def.idx === 0 ? 0 : 1), () => fitted(lod, 1, false));
+    const H = (x: number, z: number) => sampleIsland(def, x, z).h;
+    const pts: number[][] = []; const step = 7; let sd = def.seed * 13 + 5;
+    const r = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    for (let x = def.cx - def.bound; x < def.cx + def.bound; x += step) for (let z = def.cz - def.bound; z < def.cz + def.bound; z += step) {
+      const jx = x + (r() - 0.5) * step, jz = z + (r() - 0.5) * step; const h = H(jx, jz); if (h < 3) continue;
+      const gx = (H(jx + 2, jz) - H(jx - 2, jz)) / 4, gz = (H(jx, jz + 2) - H(jx, jz - 2)) / 4; const gr = Math.hypot(gx, gz);
+      if (gr < 0.85 || r() > 0.7) continue;
+      pts.push([jx, h, jz, Math.atan2(-gx, -gz), gr]);
+    }
+    if (!pts.length) return;
+    const n = Math.min(pts.length, def.idx === 0 ? 160 : 70);
+    pts.sort(() => r() - 0.5);
+    const mesh = new THREE.InstancedMesh(geo, lod.mats, n); mesh.name = 'cliff';
+    const tintC: Record<Biome, string> = { Mountain: '#d8d4cf', Frozen: '#c8d2e0', Desert: '#ffc8a0', Slime: '#c8d0bc', Lava: '#4a4440', Diamond: '#ece8f6' };
+    for (let i = 0; i < n; i++) {
+      const [x, h, z, yaw, gr] = pts[i]; const s = 7 + r() * 7 + Math.min(gr, 2) * 2;
+      _q.setFromEuler(new THREE.Euler((r() - 0.5) * 0.25, yaw + (r() - 0.5) * 0.6, (r() - 0.5) * 0.25));
+      _m.compose(_p.set(x, h - s * 0.45, z), _q, _s.set(s * (0.9 + r() * 0.5), s, s * (0.9 + r() * 0.5)));
+      mesh.setMatrixAt(i, _m); _c.set(tintC[def.biome]).offsetHSL(0, 0, (r() - 0.5) * 0.08); mesh.setColorAt(i, _c);
+    }
+    mesh.castShadow = true; mesh.receiveShadow = true; mesh.computeBoundingSphere(); g.add(mesh);
+  }
 
   build(def: IslandDef, data: Partial<Record<PropKind, Float32Array>>) {
     const g = new THREE.Group(); g.name = 'props-' + def.idx;
@@ -245,6 +277,7 @@ export class Props {
         ip.kinds.push({ kind, high, low, lod2, mid: (K.mid ?? 1e9) * [0.7, 1, 1.4][GFX.t], far: this.mobile ? K.far * 0.7 : K.far, near: (K.near ?? NEAR_HIGH) * [0.7, 1, 1.5][GFX.t], cx: (tx + 0.5) * TILE, cz: (tz + 0.5) * TILE, r: TILE * 0.71 });
       }
     }
+    this.addCliffs(def, g);
     this.group.add(g);
     this.islands[def.idx] = ip;
     return ip;

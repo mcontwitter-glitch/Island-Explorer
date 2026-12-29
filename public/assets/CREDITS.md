@@ -40,3 +40,9 @@ License: https://creativecommons.org/publicdomain/zero/1.0/
 ## Procedural (this repo)
 Ocean (Gerstner waves, planar reflections, foam), terrain shading, palms, quartz/amethyst druses, glacial ice,
 wild mushrooms, corals, kelp, sea grass and buildings are generated in code under `src/`.
+
+## v7 world models
+- Grab3D (CC0 1.0): "Palm Tree" https://grab3d.com/models/nature/palm-tree/ (light GLB) -> `models/palm_g.glb` (2 LODs, simplified, WebP+meshopt); "Cliff Face" https://grab3d.com/models/nature/cliff-face/ -> `models/cliff_g.glb` (2 LODs), composed onto the islands' steep slopes.
+- Poly Haven (CC0 1.0): coastal_cliff_01 https://polyhaven.com/a/coastal_cliff_01 -> `models/ccliff.glb` (offshore/shore boulders and islets, 2 LODs); shrub_03 https://polyhaven.com/a/shrub_03 -> `models/shrub_c.glb` (leafy bushes).
+  Sources kept in reference/v7 (not shipped); optimized with gltf-transform optimize + scripts/assets/pack_models.sh.
+
