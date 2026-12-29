@@ -277,21 +277,55 @@ export function buildStructure(type: StructureType): StructureModel {
       const Hd = 4.6;
       b.cyl('log', 1.0, 0.75, 9, 0, 4.5, 0, 0, 0, 0, 14);
       if (!on(1)) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; b.cyl('log', 0.45, 0.2, 2.2, Math.cos(a) * 1.1, 0.3, Math.sin(a) * 1.1, Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); }
-      // octagonal deck
-      const deckR = 3.2;
-      b.add('plank', new THREE.CylinderGeometry(deckR, deckR, 0.18, 8), 0, Hd, 0);
+      // octagonal deck: radial joists on knee braces, individual boards, a rail with balusters (fewer parts on phones)
+      const deckR = 3.2, hi = GFX.t >= 1;
+      const gapI = 2;
+      b.add('plank', new THREE.CylinderGeometry(deckR, deckR, 0.08, 8), 0, Hd + 0.05, 0, Math.PI / 8); // sub-floor (also the collider's top)
+      if (hi) for (let r = 0.9; r < deckR - 0.1; r += 0.26) { // ring boards with gaps, each ring a slightly different tone via tiny height jitter
+        const seg = 8, rr = r * Math.cos(Math.PI / 8);
+        for (let i = 0; i < seg; i++) { const a = i / seg * Math.PI * 2 + Math.PI / 8 + Math.PI / 8; const len = 2 * r * Math.tan(Math.PI / 8) * 1.02;
+          b.box('plank', len, 0.05, 0.22, Math.cos(a) * rr, Hd + 0.115 + ((i * 7 + Math.round(r * 10)) % 3) * 0.004, Math.sin(a) * rr, -a + Math.PI / 2); } }
+      for (let i = 0; i < 8; i++) { // joists + knee braces from the trunk
+        const a = i / 8 * Math.PI * 2;
+        b.box('dark', deckR * 0.92, 0.2, 0.14, Math.cos(a) * deckR * 0.5, Hd - 0.12, Math.sin(a) * deckR * 0.5, -a);
+        if (hi || i % 2 === 0) { const r0 = 0.8, r1 = 2.2, y0 = Hd - 2.0, y1 = Hd - 0.2, len = Math.hypot(r1 - r0, y1 - y0);
+          b.box('log', 0.16, len, 0.16, Math.cos(a) * (r0 + r1) / 2, (y0 + y1) / 2, Math.sin(a) * (r0 + r1) / 2, -a, 0, -Math.atan2(r1 - r0, y1 - y0)); }
+      }
+      b.cyl('dark', deckR * 1.0, deckR * 1.0, 0.16, 0, Hd - 0.02, 0, 0, 0, 0, 8); // rim beam
       for (let i = 0; i < 8; i++) {
         const a = i / 8 * Math.PI * 2 + Math.PI / 8, a2 = a + Math.PI / 4;
         const x1 = Math.cos(a) * deckR * 0.97, z1 = Math.sin(a) * deckR * 0.97, x2 = Math.cos(a2) * deckR * 0.97, z2 = Math.sin(a2) * deckR * 0.97;
-        b.cyl('log', 0.07, 0.07, 1.0, x1, Hd + 0.55, z1);
-        if (i !== 2) b.cyl('log', 0.05, 0.05, Math.hypot(x2 - x1, z2 - z1), (x1 + x2) / 2, Hd + 1.0, (z1 + z2) / 2, 0, -Math.atan2(z2 - z1, x2 - x1), Math.PI / 2);
-        b.cyl('log', 0.12, 0.1, Hd, Math.cos(a) * 2.4, Hd / 2, Math.sin(a) * 2.4);
+        b.cyl('log', 0.08, 0.08, 1.05, x1, Hd + 0.6, z1);
+        if (i !== gapI) {
+          const span = Math.hypot(x2 - x1, z2 - z1), yaw = -Math.atan2(z2 - z1, x2 - x1);
+          b.cyl('log', 0.055, 0.055, span, (x1 + x2) / 2, Hd + 1.08, (z1 + z2) / 2, 0, yaw, Math.PI / 2); // hand rail
+          b.box('dark', span, 0.08, 0.1, (x1 + x2) / 2, Hd + 0.24, (z1 + z2) / 2, yaw); // bottom rail
+          const nb = hi ? 5 : 2;
+          for (let k = 1; k <= nb; k++) { const t = k / (nb + 1); b.box('plank', 0.06, 0.8, 0.06, x1 + (x2 - x1) * t, Hd + 0.66, z1 + (z2 - z1) * t, yaw); }
+        }
+        b.cyl('log', 0.13, 0.11, Hd, Math.cos(a) * 2.4, Hd / 2, Math.sin(a) * 2.4);
       }
-      // hut on deck
-      b.box('plank', 2.4, 2.0, 2.0, -0.6, Hd + 1.1, -1.0);
-      b.box('glass', 0.6, 0.6, 0.05, -0.6, Hd + 1.3, 0.01);
-      const rise = 1.0;
-      for (const s of [-1, 1]) b.box('roof', 1.65, 0.1, 2.5, -0.6 + s * 0.65, Hd + 2.1 + rise / 2, -1.0, 0, 0, -s * Math.atan2(rise, 1.3));
+      // hut on deck: log walls with corner posts, a door facing the ramp side, framed window, gabled thatch roof
+      { const hx = -0.6, hz = -1.0, W = 2.4, D = 2.0, H = 2.0, y0 = Hd + 0.1;
+        const nLog = hi ? 8 : 4, lh = H / nLog;
+        for (let k = 0; k < nLog; k++) { const y = y0 + lh * (k + 0.5);
+          b.cyl('log', lh * 0.52, lh * 0.52, W + 0.2, hx, y, hz - D / 2, 0, 0, Math.PI / 2, 8); // back wall
+          b.cyl('log', lh * 0.52, lh * 0.52, D + 0.2, hx - W / 2, y, hz, Math.PI / 2, 0, 0, 8); // left
+          b.cyl('log', lh * 0.52, lh * 0.52, D + 0.2, hx + W / 2, y, hz, Math.PI / 2, 0, 0, 8); // right
+          if (y > y0 + 1.55) b.cyl('log', lh * 0.52, lh * 0.52, W + 0.2, hx, y, hz + D / 2, 0, 0, Math.PI / 2, 8); // over the door
+          else { b.cyl('log', lh * 0.52, lh * 0.52, 0.75, hx - W / 2 + 0.38, y, hz + D / 2, 0, 0, Math.PI / 2, 8); b.cyl('log', lh * 0.52, lh * 0.52, 0.75, hx + W / 2 - 0.38, y, hz + D / 2, 0, 0, Math.PI / 2, 8); }
+        }
+        b.box('dark', 0.9, 0.08, 0.14, hx, y0 + 1.55, hz + D / 2 + 0.02); // door lintel
+        b.box('glass', 0.5, 0.45, 0.04, hx - W / 2 - 0.02, y0 + 1.15, hz, Math.PI / 2);
+        b.box('dark', 0.62, 0.07, 0.07, hx - W / 2 - 0.08, y0 + 1.4, hz, Math.PI / 2); b.box('dark', 0.62, 0.07, 0.07, hx - W / 2 - 0.08, y0 + 0.9, hz, Math.PI / 2);
+        const rise = 1.05, half = W / 2 + 0.35, sl = Math.atan2(rise, half), len = Math.hypot(rise, half);
+        for (const s of [-1, 1]) { b.box('roof', len + 0.1, 0.16, D + 0.7, hx + s * half / 2, y0 + H + rise / 2 + 0.05, hz, 0, 0, -s * sl); b.box('dark', len + 0.1, 0.12, 0.06, hx + s * half / 2, y0 + H + rise / 2, hz + D / 2 + 0.36, 0, 0, -s * sl); }
+        b.box('dark', 0.2, 0.12, D + 0.8, hx, y0 + H + rise + 0.08, hz); // ridge
+        // gable triangles
+        for (const e of [-1, 1]) { const tri = new THREE.BufferGeometry(); tri.setAttribute('position', new THREE.Float32BufferAttribute([-W / 2, 0, 0, W / 2, 0, 0, 0, rise, 0], 3)); tri.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0.5, 0.5], 2)); tri.computeVertexNormals();
+          const tg = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-W / 2, 0), new THREE.Vector2(W / 2, 0), new THREE.Vector2(0, rise)]), { depth: 0.08, bevelEnabled: false }); tg.translate(0, 0, -0.04);
+          b.add('plank', tg, hx, y0 + H, hz + e * D / 2); tri.dispose(); }
+      }
       // ramp from the ground up to the gap in the railing
       const gapA = 2 / 8 * Math.PI * 2 + Math.PI / 8 + Math.PI / 8;
       const rx = Math.cos(gapA), rz = Math.sin(gapA);
@@ -342,6 +376,18 @@ export function buildStructure(type: StructureType): StructureModel {
       if (GFX.t >= 1) { b.add('trim', gun(-1)); b.add('trim', gun(1)); }
       for (let k = 0; k < 6; k++) { const z = -1.6 + k * 0.6; b.add('dark', new THREE.TorusGeometry(Wd * 0.42, 0.025, 6, 24, Math.PI), 0, -0.05, z, 0, 0, Math.PI); }
       b.box('dark', 0.06, 0.7, 0.45, 0, -0.35, -L / 2 - 0.1);
+      // clinker strakes: thin dark battens following the hull lines, a stem post, transom, mast step, thwart knees, fenders (detail on High+)
+      const hullAt = (t: number, f: number) => { const z = (t - 0.5) * L; const bow = Math.pow(Math.max(0, t - 0.55) / 0.45, 1.7), stern = Math.pow(Math.max(0, 0.18 - t) / 0.18, 2);
+        const w = Wd / 2 * (1 - bow * 0.97 - stern * 0.25), keel = -Hh * (1 - bow * 0.35) + bow * 0.25; const a = f * Math.PI / 2;
+        return [w * Math.cos(a) * 1.01, keel * Math.pow(Math.sin(a), 0.7) + 0.12 * bow * (1 - Math.sin(a)), z] as const; };
+      if (GFX.t >= 1) for (const f of [0.28, 0.5, 0.72]) for (const s of [-1, 1]) {
+        const pts: THREE.Vector3[] = []; for (let i = 0; i <= 14; i++) { const p = hullAt(0.02 + i / 14 * 0.96, f); pts.push(new THREE.Vector3(s * p[0], p[1], p[2])); }
+        b.add('dark', new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 28, 0.018, 4, false)); }
+      b.box('dark', 0.09, 1.0, 0.12, 0, -0.25, L / 2 - 0.02, 0, -0.35, 0); // stem
+      b.box('plank', Wd * 0.72, 0.62, 0.06, 0, -0.28, -L / 2 + 0.08); // transom
+      b.box('dark', 0.3, 0.12, 0.3, 0, -0.5, 0.6); // mast step
+      for (const s of [-1, 1]) { b.box('dark', 0.06, 0.28, 0.2, s * Wd * 0.4, -0.05, 0.9); b.box('dark', 0.06, 0.28, 0.2, s * Wd * 0.42, -0.05, -0.3); }
+      if (GFX.t >= 1) for (const s of [-1, 1]) for (const z of [-0.6, 0.5]) b.cyl('rope', 0.09, 0.09, 0.42, s * (Wd / 2 + 0.06), -0.2, z, 0, 0, 0, 8); // fenders
       b.cyl('log', 0.035, 0.035, 2.1, 0, 0.78, -0.42, Math.PI / 2, 0, 0);
       b.cyl('rope', 0.008, 0.008, 3.8, 0, 2.55, 1.55, -0.42, 0, 0);
       b.cyl('rope', 0.008, 0.008, 3.6, 0, 2.5, -0.35, 0.38, 0, 0);
