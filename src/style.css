@@ -103,3 +103,8 @@ body.touch #topleft, body.touch #topright { top: max(10px, env(safe-area-inset-t
   body.touch #touchbtns button { width: 52px; height: 52px; font-size: 20px; }
   body.touch #prompt { bottom: calc(16px + env(safe-area-inset-bottom)); max-width: 38vw; font-size: 13px; white-space: normal; text-align: center; }
 }
+
+#qpick { display: flex; gap: 8px; align-items: center; font-size: 14px; opacity: 0.9; }
+#qpick button { padding: 6px 14px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.4); background: rgba(255,255,255,0.08); color: #fff; font-weight: 700; font-size: 14px; }
+#qpick button.on { background: #2fd0b8; color: #062a35; border-color: #2fd0b8; }
+#ctxlost #ctxlow { background: #fff; }

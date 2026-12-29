@@ -12,7 +12,7 @@ import { A, fitted, addWind, makeImpostor } from './assets';
 import { palmGeometry } from './palm';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as RP from './realprops';
-import { on } from '../core/layers';
+import { on, LAYER } from '../core/layers';
 
 export const propUniforms = { uTime: { value: 0 } };
 
@@ -215,7 +215,9 @@ const TILE = 44;
 /** distance (from tile edge) under which the detailed mesh is used instead of the low one */
 const NEAR_HIGH = 110;
 /** layer 1+: per-instance distance LOD with compacted instance lists (instead of whole 44 m tiles switching at once) */
-const STORM_LOD = on(1);
+/** the per-instance LOD/impostor triangle budget stays on for phones too (it cut ~25M to ~4M rendered triangles at Low);
+ *  only the scanned storm props are skipped there */
+const STORM_LOD = LAYER >= 1;
 const _mv = new Float32Array(16);
 
 export class Props {

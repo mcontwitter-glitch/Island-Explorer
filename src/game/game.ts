@@ -19,7 +19,7 @@ import { Input } from './input';
 import { HUD, affordable } from './hud';
 import { Audio } from './audio';
 import roster from '../data/roster.json';
-import { Quality, QUALITIES, QUALITY_LABEL, GFX } from '../core/quality';
+import { Quality, QUALITIES, QUALITY_LABEL, GFX, chooseQuality } from '../core/quality';
 import type { Post } from '../core/post';
 import { PlanarReflection, LAYER_NO_REFLECT } from '../world/reflection';
 import { GroundSystem } from '../world/ground';
@@ -302,8 +302,10 @@ export class Game {
     document.getElementById('btnhelp')!.addEventListener('click', (e) => { e.stopPropagation(); const h = document.getElementById('help')!; h.hidden = !h.hidden; });
     const q = document.getElementById('btnquality')!;
     q.textContent = 'GFX: ' + QUALITY_LABEL[this.quality];
-    q.title = 'Graphics quality (Low / High / Ultra) — click to switch';
-    q.addEventListener('click', (e) => { e.stopPropagation(); const nx = QUALITIES[(QUALITIES.indexOf(this.quality) + 1) % QUALITIES.length]; localStorage.setItem('multisea-quality', nx); this.save(); location.reload(); });
+    const touchQ = document.body.classList.contains('touch') || matchMedia('(pointer: coarse)').matches;
+    const cycle: Quality[] = touchQ ? ['low', 'high'] : QUALITIES; // phones never cycle into Ultra
+    q.title = touchQ ? 'Graphics quality (Low / High) — tap to switch' : 'Graphics quality (Low / High / Ultra) — click to switch';
+    q.addEventListener('click', (e) => { e.stopPropagation(); const nx = cycle[(Math.max(0, cycle.indexOf(this.quality)) + 1) % cycle.length]; this.save(); chooseQuality(nx); });
 
     { const wb = document.getElementById('btnweather'); if (wb) { wb.textContent = STORM ? '⛈️' : '☀️'; wb.title = STORM ? 'Weather: storm (tap for clear skies)' : 'Weather: clear (tap for a storm)'; wb.addEventListener('click', (e) => { e.stopPropagation(); this.save(); setWeather(!STORM); }); } }
   }
