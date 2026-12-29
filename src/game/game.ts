@@ -323,7 +323,8 @@ export class Game {
     }
     const p: Placed = { type, x, y, z, rot, model, colliders };
     if (record) this.placed.push(p);
-    if (type === 'boat') this.boats.push({ placed: p, pos: new THREE.Vector3(x, 0, z), yaw: rot, speed: 0, pitch: 0, roll: 0 });
+    if (type === 'boat') model.group.position.y = 0.25; // parked boats float at the same draft as a ridden one (was sunk to the gunwale)
+    if (type === 'boat') this.boats.push({ placed: p, pos: new THREE.Vector3(x, 0.25, z), yaw: rot, speed: 0, pitch: 0, roll: 0 });
     return p;
   }
 
