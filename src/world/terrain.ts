@@ -234,7 +234,7 @@ if (uBiome < 1.5) { // Mountain / Frozen: snow-covered peaks and ground (full co
 if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide animated rivers radiating from the crater
   float land = smoothstep(0.5, 1.8, wp.y);
   float lumc = dot(c, vec3(0.3, 0.59, 0.11));
-  c = mix(c, vec3(0.045, 0.042, 0.04) * (0.6 + lumc * 1.2), 0.92 * land);
+  c = mix(c, vec3(0.032, 0.031, 0.031) * (0.6 + lumc * 1.0), 0.96 * land);
   vec2 dd = wp.xz - uLav.xy; float rr = length(dd); float an = atan(dd.y, dd.x);
   float riv = 1.0 - smoothstep(uLav.z * 0.85, uLav.z * 1.05, rr);
   for (int i = 0; i < 6; i++) {

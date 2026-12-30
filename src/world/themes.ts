@@ -20,7 +20,7 @@ export const THEMES: Record<string, Theme> = {
   // humid swamp: muted olive light, thick grey-green air
   Slime:    { sun: '#eaf2c4', sunI: 3.7, fog: '#a8b8a0', fogD: 0.00130, env: 0.70, bg: 0.86, tint: [0.96, 1.03, 0.90], sat: 0.90, con: 1.04 },
   // smoky dusk: ember sun through ash, warm grey haze (no brown band), dimmer sky
-  Lava:     { sun: '#ff9c66', sunI: 3.9, fog: '#a39894', fogD: 0.00070, env: 0.55, bg: 0.70, tint: [1.12, 0.95, 0.88], sat: 0.96, con: 1.12 },
+  Lava:     { sun: '#ffc2a0', sunI: 3.4, fog: '#9a9594', fogD: 0.00070, env: 0.55, bg: 0.70, tint: [1.05, 0.97, 0.94], sat: 0.96, con: 1.15 },
   // crisp cool jewel light: bright white sun, lilac-blue air, clean contrast
   Diamond:  { sun: '#f6f0ff', sunI: 5.2, fog: '#bcc6ea', fogD: 0.00050, env: 1.10, bg: 1.06, tint: [0.97, 0.97, 1.09], sat: 1.06, con: 1.10 },
 };
