@@ -208,6 +208,7 @@ interface KindRT { kind: PropKind; high: THREE.InstancedMesh; low?: THREE.Instan
   n?: number; mats?: Float32Array; cols?: Float32Array | null; gone?: Uint8Array; band?: number; lastX?: number; lastZ?: number; dirty?: boolean }
 export interface IslandProps { def: IslandDef; group: THREE.Group; kinds: KindRT[]; nodes: HarvestNode[]; cliffs?: THREE.InstancedMesh }
 
+const _e = new THREE.Euler();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
 /** spatial chunk size: instances are split into tiles so frustum + distance culling work per tile */
@@ -287,8 +288,9 @@ export class Props {
         const krt: KindRT = { kind, high, low, lod2, mid: (K.mid ?? 1e9) * [0.7, 1, 1.4][GFX.t], far: this.mobile ? K.far * 0.7 : K.far, near: (K.near ?? NEAR_HIGH) * [0.7, 1, 1.5][GFX.t], cx: (tx0 + 0.5) * TILE, cz: (tz0 + 0.5) * TILE, r: TILE * 0.71 };
         for (let i = 0; i < count; i++) {
           const o = offs[i];
-          const x = arr[o], y = arr[o + 1], z = arr[o + 2], ry = arr[o + 3], sc = arr[o + 4];
-          _q.setFromAxisAngle(_p.set(0, 1, 0), ry);
+          const x = arr[o], y = arr[o + 1], z = arr[o + 2], ry0 = arr[o + 3], sc = arr[o + 4];
+          const lean = ry0 > 50, ry = lean ? ry0 - 100 : ry0; // palms: lean seaward (encoded by scatter)
+          if (lean) _q.setFromEuler(_e.set(0.1 + 0.08 * Math.abs(Math.sin(x * 1.7 + z)), ry, 0, 'YXZ')); else _q.setFromAxisAngle(_p.set(0, 1, 0), ry);
           if (K.scaleY === 'kelp') { const h = Math.max(2.5, Math.min(-y * 0.7, -y - 3.5 - rnd() * 2.5)); _s.set(sc, h / 10, sc); }
           else _s.set(sc, sc, sc);
           _m.compose(_p.set(x, kind === 'shell' ? y + 0.02 : y - (kind === 'rock' || kind === 'boulder' ? 0.25 * sc : 0.05), z), _q, _s);

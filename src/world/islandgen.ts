@@ -274,7 +274,7 @@ export function surface(d: IslandDef, x: number, z: number, s: Sample, ny: numbe
     // Moss and low tropical growth cover the gentler ledges; steep faces remain exposed rock.
     rock = smoothstep(0.30, 0.65, slope + n1 * 0.16 - 0.06 * smoothstep(0.0, 0.5, n2));
   }
-  if (d.biome === 'Mountain') special = smoothstep(d.peak * 0.64, d.peak * 0.74, h + n1 * 7) * (1 - rock * 0.55);
+  if (d.biome === 'Mountain') special = smoothstep(d.peak * 0.5, d.peak * 0.6, h + n1 * 7) * (1 - rock * 0.55);
   if (d.biome === 'Frozen') special = (1 - rock) * smoothstep(0.6, 1.8, h);
   if (d.biome === 'Slime' || d.biome === 'Lava' || d.biome === 'Diamond') special = s.special * (d.biome === 'Lava' ? 1 : 1 - rock); // slime / prism pools only on flat ground, never painted on cliffs
   let grass = clamp(1 - rock - sand, 0, 1) * (1 - special);
@@ -335,14 +335,14 @@ function rules(d: IslandDef): Rule[] {
   const L = (k: PropKind, cell: number, p: number, o: Partial<Rule> = {}): Rule => ({ kind: k, cell, p, hMin: 1.6, hMax: 400, slopeMax: 0.32, s0: 0.8, s1: 1.25, landOnly: true, ...o });
   switch (d.biome) {
     case 'Mountain': return [...under, ...beach,
-      L('pine', 9, 0.6, { forest: 0.12, hMin: 22, hMax: d.peak * 0.7, s0: 0.75, s1: 1.3 }), L('oak', 5, 0.8, { forest: -0.35, hMax: 70, slopeMax: 0.5, s0: 0.9, s1: 1.5 }), L('palm', 5, 0.72, { hMin: 0.7, hMax: 60, slopeMax: 0.5, forest: -0.5, s0: 1.0, s1: 1.45 }),
+      L('pine', 4.2, 0.85, { hMin: 6, hMax: d.peak * 0.66, slopeMax: 0.55, s0: 0.65, s1: 1.45 }), L('oak', 5.5, 0.75, { hMax: 22, slopeMax: 0.45, s0: 0.85, s1: 1.5 }), L('palm', 7, 0.6, { hMin: 0.9, hMax: 5, slopeMax: 0.4, s0: 0.95, s1: 1.4 }),
       L('bush', 2.8, 0.55, { forest: -0.3, slopeMax: 0.45 }), L('grass', 1.5, 0.85, { hMax: d.peak * 0.62 }), L('flower', 3, 0.3, { hMax: 25 }), L('crystal', 26, 0.55, { slopeMax: 0.6, s0: 0.8, s1: 1.6 })];
     case 'Frozen': return [...under, ...beach,
       L('snowpine', 4.6, 0.8, { forest: -0.12, slopeMax: 0.6, s0: 0.75, s1: 1.4 }), L('icespike', 11, 0.45, { slopeMax: 0.5, s0: 0.7, s1: 1.6 }),
       L('crystal', 24, 0.5, { slopeMax: 0.6 }), L('bush', 7, 0.3), L('boulder', 18, 0.4, { slopeMax: 0.7 })];
     case 'Desert': return [...under, ...beach,
       L('palm', 6, 0.7, { hMin: 0.6, hMax: 9, forest: 0.0, s0: 0.85, s1: 1.3 }), L('cactus', 7, 0.55, { hMin: 2, s0: 0.7, s1: 1.4 }),
-      L('grass', 2.4, 0.4, { hMin: 1.2 }), L('bush', 11, 0.3), L('crystal', 30, 0.45, { slopeMax: 0.7 }), L('boulder', 20, 0.4, { slopeMax: 0.6 })];
+      L('grass', 2.4, 0.4, { hMin: 1.2 }), L('bush', 11, 0.3), L('deadtree', 9, 0.6, { hMin: 2, slopeMax: 0.45, s0: 0.9, s1: 1.7 }), L('crystal', 30, 0.45, { slopeMax: 0.7 }), L('boulder', 20, 0.4, { slopeMax: 0.6 })];
     case 'Slime': return [...under, ...beach,
       L('slimetree', 4.2, 0.85, { forest: -0.4, slopeMax: 0.5, s0: 0.95, s1: 1.6 }), L('palm', 5.5, 0.7, { hMin: 0.7, hMax: 90, slopeMax: 0.5, s0: 1.0, s1: 1.45 }), L('slimepod', 9, 0.5), L('mushroom', 7, 0.35),
       L('bush', 3, 0.5), L('grass', 1.5, 0.8), L('flower', 4, 0.25), L('crystal', 22, 0.55, { slopeMax: 0.6 }),
@@ -353,13 +353,17 @@ function rules(d: IslandDef): Rule[] {
         L('grass', 2.0, 0.55, { hMin: 3, hMax: 75, slopeMax: 0.65 }),
       ] : [])];
     case 'Lava': return [...under, ...beach,
-      L('deadtree', 7, 0.6, { slopeMax: 0.45, s0: 0.8, s1: 1.5 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
+      L('deadtree', 5.5, 0.7, { slopeMax: 0.45, s0: 1.0, s1: 2.0 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
       L('crystal', 18, 0.55, { slopeMax: 0.6 }), L('grass', 3, 0.2), L('boulder', 15, 0.35, { slopeMax: 0.7 })];
     case 'Diamond': return [...under, ...beach,
-      L('crystaltree', 4.8, 0.8, { forest: -0.35, slopeMax: 0.5, s0: 0.9, s1: 1.45 }), L('palm', 6, 0.65, { hMin: 0.7, hMax: 40, slopeMax: 0.5, s0: 1.0, s1: 1.4 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }),
+      L('crystaltree', 4.8, 0.8, { forest: -0.35, slopeMax: 0.5, s0: 0.9, s1: 1.45 }), L('palm', 6, 0.65, { hMin: 0.7, hMax: 40, slopeMax: 0.5, s0: 1.0, s1: 1.4 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }), L('crystal', 17, 0.7, { slopeMax: 0.9, s0: 2.6, s1: 4.6, hMin: 3 }),
       L('grass', 1.6, 0.6), L('flower', 3, 0.45), L('bush', 4, 0.45)];
   }
 }
+
+const TREES = new Set<PropKind>(['pine', 'snowpine', 'oak', 'palm', 'slimetree', 'crystaltree', 'deadtree', 'cactus']);
+/** Grove noise: patchy woodland with clearings (-1..1-ish). */
+function groveN(d: IslandDef, x: number, z: number) { const lx = x - d.cx, lz = z - d.cz, s = d.seed % 97; return N.fbm(lx * 0.035 + s + 13, lz * 0.035 - s, 3) + 0.4 * N.n2(lx * 0.09 - s, lz * 0.09 + 5) * 0.5; }
 
 /** Jittered-grid scatter. Returns per kind: Float32Array of [x,y,z,rotY,scale] */
 export function scatter(d: IslandDef, toward?: { cx: number; cz: number }): Partial<Record<PropKind, Float32Array>> {
@@ -381,14 +385,40 @@ export function scatter(d: IslandDef, toward?: { cx: number; cz: number }): Part
       if (h < r.hMin || h > r.hMax) continue;
       if (d.biome === 'Slime' && s.special > 0.3 && r.landOnly) continue;
       if (d.biome === 'Lava' && s.special > 0.2 && r.landOnly) continue;
-      if (r.forest !== undefined) {
+      const isTree = TREES.has(r.kind), isUnder = r.kind === 'bush' && r.landOnly;
+      if (r.forest !== undefined && !isTree) {
         if (forestN(d, x, z) < r.forest) continue;
       }
+      const sd = s.sd;
       const hx = sampleIsland(d, x + e, z, sm).h, hz = sampleIsland(d, x, z + e, sm).h;
       const slope = Math.hypot(hx - h, hz - h) / e;
       if (slope > r.slopeMax * 2.2) continue;
       if (r.slopeMin !== undefined && slope < r.slopeMin) continue;
-      arr.push(x, h, z, rnd() * Math.PI * 2, r.s0 + rnd() * (r.s1 - r.s0));
+      let rot = rnd() * Math.PI * 2, sc = r.s0 + rnd() * (r.s1 - r.s0);
+      if (isTree || isUnder) {
+        // ecology: groves + clearings, denser in sheltered hollows / near water, sparse on ridges and steep ground,
+        // none on corridors (walkable routes) or bare rock
+        const lx = x - d.cx, lz = z - d.cz;
+        if (trailW(d, lx, lz) > (isTree ? 0.45 : 0.7)) continue;
+        const grove = groveN(d, x, z);
+        const g = 4.5; // hollow test: mean of 4 neighbours above us = sheltered valley
+        const nb = (sampleIsland(d, x + g, z, sm).h + sampleIsland(d, x - g, z, sm).h + sampleIsland(d, x, z + g, sm).h + sampleIsland(d, x, z - g, sm).h) * 0.25;
+        const hollow = clamp((nb - h) / 2.5, -1, 1);
+        const water = 1 - smoothstep(4, 28, sd);
+        const high = smoothstep(0.45, 0.85, h / Math.max(8, d.peak));
+        let dens: number;
+        if (r.kind === 'palm') dens = (1 - smoothstep(9, 18, sd)) * (0.35 + 0.65 * smoothstep(-0.1, 0.3, grove));
+        else if (isUnder) dens = 0.25 + 0.75 * (smoothstep(-0.15, 0.1, grove) * (1 - smoothstep(0.3, 0.55, grove)) + smoothstep(0.1, 0.4, grove) * 0.5);
+        else dens = smoothstep(-0.05, 0.3, grove + hollow * 0.25 + water * 0.12) * (1 - 0.7 * high);
+        dens *= 1 - smoothstep(0.25, 0.75, slope);
+        if (rnd() > dens) continue;
+        if (isTree) {
+          // big trees at grove centres, saplings at the edges; palms lean seaward
+          sc *= 0.72 + 0.45 * smoothstep(-0.05, 0.5, grove) + (rnd() - 0.5) * 0.25;
+          if (r.kind === 'palm') rot = Math.atan2(lx, lz) + (rnd() - 0.5) * 0.9 + 100; // >50 = lean encoded (props)
+        }
+      }
+      arr.push(x, h, z, rot, sc);
     }
   }
   if (d.extra === 'Floating Rocks') {

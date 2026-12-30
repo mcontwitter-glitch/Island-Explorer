@@ -10,6 +10,7 @@ import { Terrain, terrainUniforms } from '../world/terrain';
 import { Environment } from '../world/env';
 import { createOcean, waterUniforms, waterHeight, waterNormal } from '../world/water';
 import { Props, propUniforms, makeFall, KINDS, HarvestNode } from '../world/props';
+import { makeLavaFlows } from '../world/lava';
 import { loadAssets, windUniforms, A } from '../world/assets';
 import { LilFoot, nameTag } from '../actors/lilfoot';
 import { loadSharkGeometry, SharkSchool } from '../actors/sharks';
@@ -139,6 +140,7 @@ export class Game {
     progress(0.93, 'Waking the Lil Foots…');
     this.setupPlayer();
     this.setupNPCs();
+    { const avoid = [{ x: this.spawn.x, z: this.spawn.z }, ...this.npcs.map(n => ({ x: n.home.x, z: n.home.z }))]; for (const d of this.defs) { const lv = makeLavaFlows(d, avoid, this.mobile); if (lv) this.scene.add(lv); } }
     this.prepareStartingView();
     this.setupWeather();
     this.storm = new Storm(this.scene, this.groundAt, new Set(this.terrain.islands.map(r => r.mat)));
