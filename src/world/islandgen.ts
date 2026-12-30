@@ -335,10 +335,10 @@ function rules(d: IslandDef): Rule[] {
   const L = (k: PropKind, cell: number, p: number, o: Partial<Rule> = {}): Rule => ({ kind: k, cell, p, hMin: 1.6, hMax: 400, slopeMax: 0.32, s0: 0.8, s1: 1.25, landOnly: true, ...o });
   switch (d.biome) {
     case 'Mountain': return [...under, ...beach,
-      L('pine', 3.6, 0.9, { hMin: 2.5, hMax: d.peak * 0.8, slopeMax: 0.7, s0: 0.65, s1: 1.45 }), L('oak', 5.5, 0.75, { hMax: 22, slopeMax: 0.45, s0: 0.85, s1: 1.5 }), L('palm', 7, 0.6, { hMin: 0.9, hMax: 5, slopeMax: 0.4, s0: 0.95, s1: 1.4 }),
+      L('pine', 3.4, 0.9, { hMin: 1.9, hMax: d.peak * 0.85, slopeMax: 0.8, s0: 0.65, s1: 1.45 }), L('oak', 5.5, 0.75, { hMax: 22, slopeMax: 0.45, s0: 0.85, s1: 1.5 }), L('palm', 7, 0.6, { hMin: 0.9, hMax: 5, slopeMax: 0.4, s0: 0.95, s1: 1.4 }),
       L('bush', 2.8, 0.55, { forest: -0.3, slopeMax: 0.45 }), L('grass', 1.5, 0.85, { hMax: d.peak * 0.62 }), L('flower', 3, 0.3, { hMax: 25 }), L('crystal', 26, 0.55, { slopeMax: 0.6, s0: 0.8, s1: 1.6 })];
     case 'Frozen': return [...under, ...beach,
-      L('snowpine', 4.6, 0.8, { forest: -0.12, slopeMax: 0.6, s0: 0.75, s1: 1.4 }), L('icespike', 11, 0.45, { slopeMax: 0.5, s0: 0.7, s1: 1.6 }),
+      L('snowpine', 3.6, 0.85, { slopeMax: 0.7, s0: 0.75, s1: 1.4 }), L('icespike', 11, 0.45, { slopeMax: 0.5, s0: 0.7, s1: 1.6 }),
       L('crystal', 24, 0.5, { slopeMax: 0.6 }), L('bush', 7, 0.3), L('boulder', 18, 0.4, { slopeMax: 0.7 })];
     case 'Desert': return [...under, ...beach,
       L('palm', 6, 0.7, { hMin: 0.6, hMax: 9, forest: 0.0, s0: 0.85, s1: 1.3 }), L('cactus', 7, 0.55, { hMin: 2, s0: 0.7, s1: 1.4 }),
@@ -399,7 +399,7 @@ export function scatter(d: IslandDef, toward?: { cx: number; cz: number }): Part
         // ecology: groves + clearings, denser in sheltered hollows / near water, sparse on ridges and steep ground,
         // none on corridors (walkable routes) or bare rock
         const lx = x - d.cx, lz = z - d.cz;
-        if (trailW(d, lx, lz) > (isTree ? 0.45 : 0.7)) continue;
+        if (trailW(d, lx, lz) > (isTree ? 0.8 : 0.9)) continue;
         const grove = groveN(d, x, z);
         const g = 4.5; // hollow test: mean of 4 neighbours above us = sheltered valley
         const nb = (sampleIsland(d, x + g, z, sm).h + sampleIsland(d, x - g, z, sm).h + sampleIsland(d, x, z + g, sm).h + sampleIsland(d, x, z - g, sm).h) * 0.25;
@@ -407,10 +407,10 @@ export function scatter(d: IslandDef, toward?: { cx: number; cz: number }): Part
         const water = 1 - smoothstep(4, 28, sd);
         const high = smoothstep(0.45, 0.85, h / Math.max(8, d.peak));
         let dens: number;
-        if (r.kind === 'palm') dens = (1 - smoothstep(9, 18, sd)) * (0.35 + 0.65 * smoothstep(-0.1, 0.3, grove));
+        if (r.kind === 'palm') dens = (1 - smoothstep(12, 24, sd)) * (0.35 + 0.65 * smoothstep(-0.1, 0.3, grove));
         else if (isUnder) dens = 0.25 + 0.75 * (smoothstep(-0.15, 0.1, grove) * (1 - smoothstep(0.3, 0.55, grove)) + smoothstep(0.1, 0.4, grove) * 0.5);
-        else dens = smoothstep(-0.2, 0.2, grove + hollow * 0.25 + water * 0.12) * (1 - 0.6 * high);
-        dens *= 1 - smoothstep(0.4, 1.1, slope);
+        else dens = smoothstep(-0.35, 0.05, grove + hollow * 0.3 + water * 0.15) * (1 - 0.55 * high);
+        dens *= 1 - smoothstep(0.55, 1.4, slope);
         if (rnd() > dens) continue;
         if (isTree) {
           // big trees at grove centres, saplings at the edges; palms lean seaward
