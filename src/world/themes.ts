@@ -18,7 +18,7 @@ export const THEMES: Record<string, Theme> = {
   // humid toxic-green swamp light
   Slime:    { sun: '#e4ffb0', sunI: 4.3, fog: '#9cc48c', fogD: 0.00110, env: 0.78, bg: 0.90, tint: [0.95, 1.04, 0.93], sat: 1.10, con: 1.10 },
   // ember-red sun through ash, dark smoky haze
-  Lava:     { sun: '#ff935a', sunI: 4.1, fog: '#6a463a', fogD: 0.00135, env: 0.55, bg: 0.68, tint: [1.13, 0.92, 0.83], sat: 1.18, con: 1.24 },
+  Lava:     { sun: '#ff935a', sunI: 4.1, fog: '#8a7268', fogD: 0.00085, env: 0.6, bg: 0.72, tint: [1.13, 0.92, 0.83], sat: 1.18, con: 1.24 },
   // crisp lilac-white jewel light
   Diamond:  { sun: '#f4ecff', sunI: 5.0, fog: '#c8caf2', fogD: 0.00060, env: 1.08, bg: 1.05, tint: [0.98, 0.98, 1.08], sat: 1.14, con: 1.10 },
 };
