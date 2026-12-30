@@ -46,13 +46,13 @@ for (const v of viewsArg.split(',')) {
     else if (v === 'boat') { home(); g.debug.freeCam([P.bx - P.uz * 7 + P.ux * 2, 2.2, P.bz + P.ux * 7 + P.uz * 2], [P.bx, 0.4, P.bz]); }
     else if (v === 'structB') { home(); g.debug.freeCam([P.wx - P.ux * 4 + P.uz * 11, 4.2, P.wz - P.uz * 4 - P.ux * 11], [P.wx + P.ux * 6, 0.3, P.wz + P.uz * 6]); }
     else if (v === 'coast') { const h = d[0]; const sx = g.spawn.x, sz = g.spawn.z; const ox = sx - h.cx, oz = sz - h.cz, l = Math.hypot(ox, oz); const ux = ox / l, uz = oz / l; home(); g.debug.freeCam([sx + ux * 38 + uz * 14, 7, sz + uz * 38 - ux * 14], [sx - ux * 10, 2.5, sz - uz * 10]); }
-    else if (v.startsWith('B') || v.startsWith('C')) { const h = d.find(dd => dd.biome === v.slice(1) && dd.idx !== 0) || d[1]; const close = v[0] === 'C'; const ang = 0.8; const r = h.bound * (close ? 0.62 : 1.05); const p = [h.cx + Math.cos(ang) * r, close ? h.peak * 0.95 + 10 : Math.max(30, h.R * 0.35), h.cz + Math.sin(ang) * r]; g.debug.teleport(p[0] * 0.9 + h.cx * 0.1, 3, p[2] * 0.9 + h.cz * 0.1); g.debug.freeCam(p, [h.cx, close ? h.peak * 0.45 : 10, h.cz]); }
+    else if (v.startsWith('B') || v.startsWith('C')) { const h = d.find(dd => dd.biome === v.slice(1) && dd.idx !== 0) || d[1]; const close = v[0] === 'C'; const ang = 0.8; const r = h.bound * (close ? 0.62 : 1.05); const p = [h.cx + Math.cos(ang) * r, close ? h.peak * 1.35 + 18 : Math.max(30, h.R * 0.35), h.cz + Math.sin(ang) * r]; g.debug.teleport(p[0] * 0.9 + h.cx * 0.1, 3, p[2] * 0.9 + h.cz * 0.1); g.debug.freeCam(p, [h.cx, close ? h.peak * 0.45 : 10, h.cz]); }
     else if (v.startsWith('isle')) { const k = +v.slice(4); const h = d[k]; const ang = 0.8; const r = h.bound * 1.05; const p = [h.cx + Math.cos(ang) * r, Math.max(30, h.R * 0.35), h.cz + Math.sin(ang) * r]; g.debug.teleport(p[0] * 0.9 + h.cx * 0.1, 3, p[2] * 0.9 + h.cz * 0.1); g.debug.freeCam(p, [h.cx, 10, h.cz]); }
   }, [v, placed]);
   await frames(v.startsWith('isle') || v.startsWith('B') || v.startsWith('C') ? 14 : 8);
   const file = dir + '/' + (process.env.TAG || '') + v + '.png';
   await page.screenshot({ path: file, timeout: 300000 });
-  const info = await ev(() => { const i = window.__game.debug.info(); return { tris: i.tris, calls: i.calls, biome: window.__game.debug.defs().find(dd => Math.hypot(dd.cx - window.__game.camera.position.x, dd.cz - window.__game.camera.position.z) < dd.bound * 1.5)?.biome }; });
+  const info = await ev(() => { const i = window.__game.debug.info(); const lv = []; window.__game.scene.traverse(o => { if (o.name && o.name.startsWith('lava-')) lv.push(o.name + ':' + o.children.map(c => c.geometry?.index ? c.geometry.index.count / 3 : (c.geometry?.attributes?.position?.count || 0)).join('/')); }); return { lava: lv.join(' '), tris: i.tris, calls: i.calls, biome: window.__game.debug.defs().find(dd => Math.hypot(dd.cx - window.__game.camera.position.x, dd.cz - window.__game.camera.position.z) < dd.bound * 1.5)?.biome }; });
   console.log(v, file, JSON.stringify(info), 'errors so far', errors.length);
 }
 console.log('errors', errors.length, errors.slice(0, 5).join(' | '));

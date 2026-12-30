@@ -54,7 +54,8 @@ export function makeLavaFlows(d: IslandDef, avoid: { x: number; z: number }[], m
   { let best = 0; for (let r = 2; r < 40; r += 1) { let s = 0; for (let a = 0; a < 8; a++) s += H(px + Math.cos(a * 0.785) * r, pz + Math.sin(a * 0.785) * r); s /= 8; if (s > best) { best = s; rimR = r; } } }
   const grp = new THREE.Group(); grp.name = 'lava-' + d.idx;
   const rnd = mulberry32(d.seed * 13 + 5);
-  const blocked = (x: number, z: number) => trailW(d, x - d.cx, z - d.cz) > 0.25 || avoid.some(p => Math.hypot(p.x - x, p.z - z) < 16);
+  const TW = (x: number, z: number) => trailW(d, x - d.cx, z - d.cz);
+  const blocked = (x: number, z: number) => TW(x, z) > 0.9 || avoid.some(p => Math.hypot(p.x - x, p.z - z) < 16);
   // crater pool
   const poolR = Math.max(3, rimR * 0.8), poolY = H(px, pz) + 0.6;
   const pool = new THREE.Mesh(new THREE.CircleGeometry(poolR, mobile ? 20 : 32), lavaMat(true));
@@ -64,26 +65,35 @@ export function makeLavaFlows(d: IslandDef, avoid: { x: number; z: number }[], m
   const mat = lavaMat(false);
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const e = 1.2;
-  for (let k = 0; k < n; k++) {
-    const a0 = (k + rnd() * 0.6) / n * Math.PI * 2;
+  // start between the walking corridors: score 72 headings by corridor weight just below the rim
+  const cand: { a: number; w: number }[] = [];
+  for (let j = 0; j < 72; j++) { const a = j / 72 * Math.PI * 2; let w = 0; for (let r = rimR + 2; r < rimR + 40; r += 4) w += trailW(d, px + Math.cos(a) * r - d.cx, pz + Math.sin(a) * r - d.cz); cand.push({ a, w: w + rnd() * 0.3 }); }
+  cand.sort((p, q) => p.w - q.w);
+  const starts: number[] = [];
+  for (const c of cand) { if (starts.length >= n) break; if (starts.every(s => Math.abs(Math.atan2(Math.sin(s - c.a), Math.cos(s - c.a))) > Math.PI * 2 / (n + 3))) starts.push(c.a); }
+  for (let k = 0; k < starts.length; k++) {
+    const a0 = starts[k];
     let x = px + Math.cos(a0) * rimR * 1.05, z = pz + Math.sin(a0) * rimR * 1.05;
     let dx = Math.cos(a0), dz = Math.sin(a0), acc = 0, prevX = x, prevZ = z;
-    const W0 = 2.2 + rnd() * 1.6;
+    const W0 = 3.2 + rnd() * 2.0;
     const pts: [number, number][] = [];
     for (let i = 0; i < 260; i++) {
-      if (blocked(x, z)) break;
+      if (Math.hypot(x - px, z - pz) > rimR + 14 && blocked(x, z)) break; // corridors converge at the summit: only enforce below it
       const h = H(x, z); if (h < 0.6) break;
       pts.push([x, z]);
       const gx = (H(x + e, z) - H(x - e, z)) / (2 * e), gz = (H(x, z + e) - H(x, z - e)) / (2 * e);
       const gl = Math.hypot(gx, gz) || 1;
       const wob = Math.sin(i * 0.23 + k * 3.1) * 0.35;
+      // steer away from walking corridors (their shoulders are wide; only the core is a hard stop)
+      const tw = TW(x, z);
+      if (tw > 0.3 && Math.hypot(x - px, z - pz) > rimR + 6) { const tx = TW(x + 2, z) - TW(x - 2, z), tz = TW(x, z + 2) - TW(x, z - 2), tl = Math.hypot(tx, tz) || 1; dx -= tx / tl * tw * 0.6; dz -= tz / tl * tw * 0.6; }
       // follow steepest descent with momentum (outward bias keeps it off flat saddles), meander a bit
       dx = dx * 0.6 - gx / gl * 0.4 + Math.cos(a0) * 0.12 - dz * wob * 0.2; dz = dz * 0.6 - gz / gl * 0.4 + Math.sin(a0) * 0.12 + dx * wob * 0.2;
       const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
       prevX = x; prevZ = z; x += dx * 1.4; z += dz * 1.4;
     }
     void prevX; void prevZ;
-    if (pts.length < 12) continue;
+    if (pts.length < 8) continue;
     const base = pos.length / 3;
     for (let i = 0; i < pts.length; i++) {
       const [x0, z0] = pts[i], [x1, z1] = pts[Math.min(pts.length - 1, i + 1)], [xa, za] = pts[Math.max(0, i - 1)];
