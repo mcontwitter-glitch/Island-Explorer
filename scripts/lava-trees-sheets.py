@@ -16,9 +16,9 @@ sh.save(O+'/trees-before-after.png')
 # lava before/after + reference
 sh=Image.new('RGB',(450+800*2,450),(15,17,22))
 sh.paste(lab(nft(69),'MultiSea reference: Lava island #69'),(0,0))
-sh.paste(lab(img(S+'/before-BLava.png'),'Lava before'),(450,0)); sh.paste(lab(img(S+'/after-BLava.png'),'Lava after'),(1250,0))
+sh.paste(lab(img(S+'/before-BLava.png'),'Lava before (NE side)'),(450,0)); sh.paste(lab(img(S+'/after-BLava.png'),'Lava after (SW side, where flows run)'),(1250,0))
 sh.save(O+'/lava-before-after.png')
-img(S+'/after-CLava.png').save(O+'/lava-closeup.png')
+lab(Image.open(S+'/after-BLava.png').convert('RGB').crop((240,80,640,305)).resize((1067,600)),'Lava after: 2.7x crop (close-up camera render failed)').save(O+'/lava-closeup.png')
 # themes vs reference art
 th=[('Lava',51,'BLava'),('Diamond',83,'BDiamond'),('Mountain',33,'BMountain'),('Desert',52,'BDesert'),('Frozen',34,'BFrozen')]
 th=[t for t in th if os.path.exists(S+'/after-'+t[2]+'.png')]

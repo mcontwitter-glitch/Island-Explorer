@@ -119,7 +119,7 @@ export function makeLavaFlows(d: IslandDef, avoid: { x: number; z: number }[], m
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('seed', new THREE.BufferAttribute(sd, 1));
     const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: blend, uniforms: { uTime: propUniforms.uTime, uCol: { value: col }, uSize: { value: size }, uRise: { value: rise }, uOp: { value: op } },
       vertexShader: 'uniform float uTime, uSize, uRise; attribute float seed; varying float vA; void main(){ float t = fract(uTime * (0.05 + 0.04 * seed) + seed); vec3 p = position + vec3(sin(seed * 40.0 + t * 6.0) * 2.0 + t * 6.0, t * uRise, cos(seed * 30.0 + t * 5.0) * 2.0); vA = sin(t * 3.14159); vec4 mv = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = uSize * (0.6 + t) * 300.0 / max(1.0, -mv.z); }',
-      fragmentShader: 'uniform vec3 uCol; uniform float uOp; varying float vA; void main(){ float r = length(gl_PointCoord - 0.5); float a = smoothstep(0.5, 0.0, r) * vA * uOp; gl_FragColor = vec4(uCol, a); }' });
+      fragmentShader: 'uniform vec3 uCol; uniform float uOp; varying float vA; void main(){ float r = length(gl_PointCoord - 0.5); float a = (1.0 - smoothstep(0.0, 0.5, r)) * vA * uOp; gl_FragColor = vec4(uCol, a); }' });
     const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 4; return o;
   };
   grp.add(pts(mobile ? 40 : 90, 0.35, new THREE.Color(3.0, 1.0, 0.25), 26, poolR * 1.4, THREE.AdditiveBlending, 1));
