@@ -12,6 +12,16 @@ await page.addInitScript(() => { window.__noPointerLock = true; window.__noAutoR
 const t0 = Date.now();
 await page.goto(url, { waitUntil: 'load' });
 const pick = await page.evaluate(() => document.getElementById('qpick')?.innerText || null);
+await page.waitForFunction(() => {
+  const start = document.getElementById('startbtn');
+  return !document.getElementById('loading') || (start && !start.hidden) || document.getElementById('loadlabel')?.textContent.startsWith('Failed to start');
+}, null, { timeout: 900000, polling: 500 });
+const failure = await page.evaluate(() => {
+  const label = document.getElementById('loadlabel')?.textContent || '';
+  return label.startsWith('Failed to start') ? label : null;
+});
+if (failure) throw new Error(failure);
+if (await page.locator('#startbtn').isVisible()) await page.locator('#startbtn').tap({ timeout: 120000, noWaitAfter: true });
 await page.waitForFunction(() => !document.getElementById('loading'), null, { timeout: 900000 });
 const loadMs = Date.now() - t0;
 await page.waitForTimeout(15000);

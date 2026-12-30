@@ -16,7 +16,9 @@ export const STORM = (WQ.get('weather') ?? (WQ.has('storm') ? 'storm' : null) ??
 const STORM_ONLY = [3, 4, 6];
 export function setWeather(storm: boolean) {
   try { localStorage.setItem('multisea-weather', storm ? 'storm' : 'clear'); } catch { /* ignore */ }
-  const u = new URL(location.href); u.searchParams.set('weather', storm ? 'storm' : 'clear'); u.searchParams.delete('storm'); location.replace(u.toString());
+  const u = new URL(location.href);
+  try { localStorage.removeItem('multisea-booting'); } catch { /* ignore */ }
+  u.searchParams.set('weather', storm ? 'storm' : 'clear'); u.searchParams.delete('storm'); location.replace(u.toString());
 }
 const lsGet = (k: string) => { try { return localStorage.getItem(k); } catch { return null; } };
 /** WebGL context-loss fallback: each loss on this device steps down one level (saved), so the next load is lighter
