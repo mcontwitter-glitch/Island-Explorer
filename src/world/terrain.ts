@@ -97,6 +97,25 @@ Smp triS(float l, vec3 p, vec3 N, float sc) {
   s.h = nx.b * w.x + ny.b * w.y + nz.b * w.z;
   return s;
 }
+
+vec2 artHash(vec2 p) { p = vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3))); return fract(sin(p) * 43758.5453); }
+// Distance to the nearest irregular cell boundary.
+float artCrack(vec2 p) {
+  vec2 i = floor(p), f = fract(p); float a = 8.0, b = 8.0;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    vec2 g = vec2(float(x), float(y)); vec2 r = g + artHash(i + g) - f; float d = dot(r, r);
+    if (d < a) { b = a; a = d; } else if (d < b) b = d;
+  }
+  return sqrt(b) - sqrt(a);
+}
+vec3 artBump(vec3 p, vec3 N, float h) {
+  vec3 dx = dFdx(p), dy = dFdy(p);
+  vec3 r1 = cross(dy, N), r2 = cross(N, dx);
+  float det = dot(dx, r1);
+  vec3 b = abs(det) * N - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);
+  return length(b) > 1e-12 ? normalize(b) : N;
+}
+
 `)
       .replace('#include <color_fragment>', `#include <color_fragment>
 vec3 wp = vWPos;
@@ -222,17 +241,51 @@ if (uBiome > 2.5 && uBiome < 3.5) { // slime pools: glossy, slowly flowing
   glow = pool * (0.06 + 0.05 * flow); glowCol = vec3(0.45, 0.95, 0.08);
   nW = normalize(mix(nW, gN, pool));
 }
-if (uBiome < 1.5) { // Mountain / Frozen: snow-covered peaks and ground (full cover on flats, dusting on cliffs)
+if (uBiome < 1.5) { // Mountain / Frozen: snow-covered peaks and ground
   float sn = smoothstep(uSnowH - 1.5, uSnowH + 2.5, wp.y + (nA.g - 0.5) * 7.0 + (nB.r - 0.5) * 2.0);
   float flatS = smoothstep(0.35, 0.7, gN.y + (nB.g - 0.5) * 0.25);
   float sw = sn * mix(0.45, 1.0, flatS);
   vec3 snowC = (uBiome < 0.5 ? vec3(0.86, 0.88, 0.92) : vec3(0.80, 0.90, 0.96)) * (0.92 + 0.14 * nB.g);
-  // grey granite (Mountain) / blue-grey ice rock (Frozen) instead of warm sandstone
+  // grey granite (Mountain) / blue ice (Frozen) instead of warm sandstone
   float rk = wr / wt; float lg = dot(c, vec3(0.3, 0.59, 0.11));
   c = mix(c, vec3(lg) * (uBiome < 0.5 ? vec3(0.95, 0.97, 1.0) : vec3(0.86, 0.94, 1.06)), rk * 0.85);
+  float landIce = smoothstep(-0.4, 1.0, wp.y);
+  if (uBiome < 0.5) {
+    vec2 md = wp.xz - uLav.xy;
+    vec4 q1 = texture2D(uNoise, wp.xz * 0.009 + vec2(0.17, 0.43));
+    vec4 q2 = texture2D(uNoise, wp.xz * 0.032 + vec2(0.61, 0.12));
+    float ridge1 = 1.0 - abs(q1.g * 2.0 - 1.0);
+    float ridge2 = 1.0 - abs(q2.g * 2.0 - 1.0);
+    float upper = smoothstep(uSnowH * 0.35, uSnowH + 6.0, wp.y);
+    float attenuation = 1.0 - smoothstep(650.0, 1400.0, viewDist) * 0.6;
+    float relief = (ridge1 * 1.8 + ridge2 * 0.75 + (q2.b - 0.5) * 0.5);
+    nW = artBump(wp, nW, relief * upper * attenuation);
+    // Snow stays in the broad hollows while exposed granite runs diagonally down the same peak.
+    float exposed = smoothstep(0.58, 0.73, q1.r * 0.55 + q2.g * 0.45);
+    sw *= 1.0 - exposed * 0.65 * upper;
+    float detail = clamp(0.65 + lg * 1.7, 0.55, 1.35);
+    vec3 granite = mix(vec3(0.075, 0.085, 0.10), vec3(0.25, 0.26, 0.28), clamp(ridge1 * 0.55 + q2.r * 0.45, 0.0, 1.0)) * detail;
+    c = mix(c, granite, upper * 0.65);
+    snowC *= 0.9 + 0.1 * ridge2;
+  } else {
+    vec4 iq = texture2D(uNoise, wp.xz * 0.018 + vec2(0.3, 0.7));
+    float ice = 1.0 - smoothstep(0.49, 0.53, iq.g * 0.55 + nA.r * 0.25 + nB.g * 0.20);
+    // Blue glacial ice shows through the snow on steeper faces and in irregular frozen pools.
+    ice = max(ice, (1.0 - smoothstep(0.65, 0.90, gN.y)) * 0.9);
+    ice *= landIce;
+    float edge = artCrack(wp.xz * 0.055 + (nA.rg - 0.5) * 0.7);
+    float fw = max(fwidth(edge), 0.018);
+    float seam = (1.0 - smoothstep(0.025, 0.025 + fw, edge)) * (1.0 - smoothstep(0.25, 0.8, fw));
+    vec3 iceC = mix(vec3(0.055, 0.25, 0.48), vec3(0.18, 0.49, 0.72), clamp(nA.g * 1.2 + nB.g * 0.25, 0.0, 1.0));
+    iceC = mix(iceC, vec3(0.62, 0.82, 0.91), seam * 0.75);
+    c = mix(c, iceC, ice);
+    sw *= 1.0 - ice * 0.92;
+    nW = artBump(wp, normalize(mix(nW, gN, ice * 0.7)), -seam * 0.08 * ice);
+    rough = mix(tRough, 0.16, ice);
+  }
   c = mix(c, snowC, sw);
-  rough = mix(tRough, 0.6, sw);
-  nW = normalize(mix(nW, gN, sw * 0.5));
+  rough = mix(rough >= 0.0 ? rough : tRough, 0.6, sw);
+  nW = normalize(mix(nW, gN, sw * (uBiome < 0.5 ? 0.18 : 0.5)));
 }
 if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide animated rivers radiating from the crater
   float land = smoothstep(-0.6, 0.9, wp.y); // black volcanic sand down to the waterline
@@ -251,24 +304,44 @@ if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide
   riv *= land;
   vec2 q = vec2(an * max(rr, 8.0) * 0.07, rr * 0.05 - uTime * 0.09);
   float f = texture2D(uNoise, q).g * 0.6 + texture2D(uNoise, q * 2.3 + 0.37).b * 0.4;
-  float crust = smoothstep(0.58, 0.72, f + (1.0 - riv) * 0.5);
+  float crust = smoothstep(0.54, 0.67, f + (1.0 - riv) * 0.5);
   float hot = riv * (1.0 - crust * 0.85);
-  // glowing crack network over the rest of the rock
-  float k1 = texture2D(uNoise, wp.xz * 0.028).r, k2 = texture2D(uNoise, wp.xz * 0.07 + 0.5).g;
-  float crack = max(1.0 - smoothstep(0.0, 0.016, abs(k1 - 0.5)), (1.0 - smoothstep(0.0, 0.012, abs(k2 - 0.5))) * 0.5) * land * (1.0 - riv) * (1.0 - wr / wt * 0.3) * (1.0 - smoothstep(50.0, 160.0, viewDist)); // mipmapped noise -> 0.5 far away: fade before it turns into speckle
+  // Broad, irregular glowing fissures that remain readable in the distant island view.
+  vec2 lp = wp.xz * 0.026 + (nA.rg - 0.5) * 1.8;
+  float edgeL = artCrack(lp);
+  float aaL = max(fwidth(edgeL), 0.012);
+  float crackCore = 1.0 - smoothstep(max(0.025 - aaL * 0.5, 0.0), 0.025 + aaL, edgeL);
+  float crackRegion = smoothstep(0.48, 0.57, nA.r * 0.35 + texture2D(uNoise, wp.xz * 0.014 + 0.37).r * 0.65);
+  // Break the cell boundaries into natural, discontinuous fissures.
+  crackRegion *= smoothstep(0.40, 0.52, texture2D(uNoise, wp.xz * 0.045 + 0.19).g);
+  float crack = crackCore * land * (1.0 - riv) * crackRegion * smoothstep(1.0, 3.0, wp.y);
+  float halo = (1.0 - smoothstep(0.02, 0.12, edgeL)) * land * (1.0 - riv) * crackRegion * smoothstep(1.0, 3.0, wp.y);
   float pulse = 0.8 + 0.2 * sin(uTime * 1.6 + f * 9.0 + rr * 0.05);
   // MultiSea #51: deep orange-red molten rock (never yellow-white), darker red at the crusted edges
   vec3 lavaC = mix(vec3(0.6, 0.06, 0.01), vec3(1.0, 0.3, 0.03), smoothstep(0.3, 0.9, hot * (1.0 - f * 0.5)));
   c = mix(c, lavaC * 0.07, hot); // molten surface colour comes from emission; sunlit albedo/specular washed it to salmon
   c = mix(c, vec3(0.03, 0.02, 0.018), riv * crust * 0.6);
-  glow = (hot * 1.25 + crack * 0.8) * pulse; glowCol = mix(vec3(0.9, 0.1, 0.01), lavaC * vec3(1.0, 0.62, 0.6), hot); // kept low: tone mapping + bloom turn strong reds peach/white
+  glow = (hot * 1.25 + crack * 0.85 + halo * 0.06) * pulse; glowCol = mix(vec3(0.85, 0.055, 0.004), lavaC * vec3(1.0, 0.62, 0.6), hot); // kept low: tone mapping + bloom turn strong reds peach/white
   rough = mix(tRough, 0.9, riv);
   nW = normalize(mix(nW, gN, riv * 0.8));
 }
-if (uBiome > 4.5) { // diamond: quartz veins glint
-  float vein = smoothstep(0.66, 0.72, texture2D(uNoise, wp.xz * 0.09 + wp.y * 0.05).b) * max(spW, rockW * 0.5);
-  c = mix(c, vec3(0.92, 0.9, 0.98), vein * 0.7);
-  rough = mix(tRough, 0.18, vein);
+if (uBiome > 4.5) { // Diamond: amethyst ground, violet rock and pale crystal facets across the shore
+  float landD = smoothstep(-1.2, 0.5, wp.y);
+  vec4 dq = texture2D(uNoise, wp.xz * 0.035 + wp.y * vec2(0.021, -0.017));
+  float edgeD = artCrack(vec2(wp.x + wp.y * 0.43, wp.z - wp.y * 0.31) * 0.055 + (nA.rg - 0.5) * 1.3);
+  float vein = 1.0 - smoothstep(0.018, 0.065 + fwidth(edgeD), edgeD);
+  vein *= (1.0 - smoothstep(350.0, 1000.0, viewDist)) * smoothstep(0.48, 0.62, dq.r * 0.5 + nA.r * 0.5) * (0.35 + 0.65 * wr / wt);
+  float dl = dot(c, vec3(0.3, 0.59, 0.11));
+  float shade = clamp(0.60 + dl * 0.85, 0.55, 1.35) * (0.8 + 0.4 * dq.g);
+  vec3 violet = mix(vec3(0.20, 0.075, 0.43), vec3(0.43, 0.25, 0.72), smoothstep(0.32, 0.68, nA.g * 0.5 + dq.r * 0.5));
+  float beachD = (ws + ww) / wt;
+  violet = mix(violet, vec3(0.49, 0.36, 0.72), beachD * 0.5);
+  violet *= shade;
+  violet = mix(violet, vec3(0.67, 0.50, 0.90), vein * 0.45);
+  c = mix(c * vec3(0.85, 0.75, 1.0), violet, landD);
+  glow = landD * (0.025 + vein * 0.08); glowCol = vec3(0.30, 0.10, 0.65);
+  rough = mix(tRough, mix(0.78, 0.38, wr / wt + 0.2), landD * 0.55);
+  rough = mix(rough, 0.2, vein * landD);
 }
 // underwater: caustics + absorption of the seabed colour
 if (wp.y < 0.0) {
@@ -310,7 +383,7 @@ roughnessFactor = mix(roughnessFactor, max(roughnessFactor, 0.9), smoothstep(-0.
 }
 #include <aomap_fragment>`);
   };
-  m.customProgramCacheKey = () => 'terrain-v6' + (detail ? 'd' : '') + (home ? '-home' : '');
+  m.customProgramCacheKey = () => 'terrain-v7' + (detail ? 'd' : '') + (home ? '-home' : '');
   return m;
 }
 

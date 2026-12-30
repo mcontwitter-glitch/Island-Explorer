@@ -208,6 +208,30 @@ interface KindRT { kind: PropKind; high: THREE.InstancedMesh; low?: THREE.Instan
   n?: number; mats?: Float32Array; cols?: Float32Array | null; gone?: Uint8Array; band?: number; lastX?: number; lastZ?: number; dirty?: boolean }
 export interface IslandProps { def: IslandDef; group: THREE.Group; kinds: KindRT[]; nodes: HarvestNode[]; cliffs?: THREE.InstancedMesh }
 
+// Recolour only the Diamond island's land props, preserving texture detail and every LOD.
+const diamondMaterials = new WeakMap<THREE.Material, THREE.Material>();
+const DIAMOND_KINDS = new Set<PropKind>(['crystaltree', 'palm', 'oak', 'pine', 'rock', 'boulder', 'bush', 'grass', 'flower', 'shell', 'crystal', 'mushroom']);
+function diamondMaterial<T extends THREE.Material | THREE.Material[]>(input: T): T {
+  if (Array.isArray(input)) return input.map(m => diamondMaterial(m)) as T;
+  const cached = diamondMaterials.get(input);
+  if (cached) return cached as T;
+  const m = (input as THREE.Material).clone();
+  const prev = (input as THREE.Material).onBeforeCompile.bind(input);
+  const key = (input as THREE.Material).customProgramCacheKey();
+  m.onBeforeCompile = (sh, renderer) => {
+    prev(sh, renderer);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+{
+  float diamondLum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  vec3 diamondCol = mix(vec3(0.16, 0.055, 0.32), vec3(0.53, 0.24, 0.88), sqrt(clamp(diamondLum * 2.4, 0.0, 1.0)));
+  diffuseColor.rgb = diamondCol;
+}`);
+  };
+  m.customProgramCacheKey = () => key + '-diamond-violet';
+  diamondMaterials.set(input as THREE.Material, m);
+  return m as T;
+}
+
 const _e = new THREE.Euler();
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), _c = new THREE.Color();
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -275,8 +299,14 @@ export class Props {
         const o = i * 5, key = Math.floor(arr[o] / TILE) + ',' + Math.floor(arr[o + 2] / TILE);
         let t = tiles.get(key); if (!t) tiles.set(key, t = []); t.push(o);
       }
-      const geo = K.geo(), lowGeo = K.lowGeo ? K.lowGeo() : null, mat = K.mat();
-      const lowMat = K.lowMat ? K.lowMat() : mat, farGeo = K.farGeo ? K.farGeo() : null, farMat = K.farMat ? K.farMat() : lowMat;
+      const geo = K.geo(), lowGeo = K.lowGeo ? K.lowGeo() : null;
+      let mat = K.mat();
+      let lowMat = K.lowMat ? K.lowMat() : mat;
+      const farGeo = K.farGeo ? K.farGeo() : null;
+      let farMat = K.farMat ? K.farMat() : lowMat;
+      if (def.idx !== 0 && def.biome === 'Diamond' && DIAMOND_KINDS.has(kind)) {
+        mat = diamondMaterial(mat); lowMat = diamondMaterial(lowMat); farMat = diamondMaterial(farMat);
+      }
       for (const [key, offs] of tiles) {
         const count = offs.length;
         const high = new THREE.InstancedMesh(geo, mat, count);

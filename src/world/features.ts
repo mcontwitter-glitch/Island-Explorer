@@ -73,6 +73,7 @@ let mats: Record<string, THREE.Material> | null = null;
 function M() {
   return mats ||= {
     violet: new THREE.MeshStandardMaterial({ color: '#7a1cff', emissive: '#6410e8', emissiveIntensity: 1.3, roughness: 0.3, metalness: 0.0, envMapIntensity: 0.5, flatShading: true, vertexColors: true }),
+    ice: new THREE.MeshStandardMaterial({ color: '#36a8ec', emissive: '#12618e', emissiveIntensity: 0.65, roughness: 0.16, metalness: 0.05, envMapIntensity: 1.2, flatShading: true }),
     red: new THREE.MeshStandardMaterial({ color: '#ff3a4a', emissive: '#c0101e', emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.1, flatShading: true, vertexColors: true }),
     charred: new THREE.MeshStandardMaterial({ color: '#2b2420', roughness: 0.95, flatShading: true }),
     bleached: new THREE.MeshStandardMaterial({ color: '#5e4c3c', roughness: 0.9, flatShading: true }),
@@ -113,6 +114,10 @@ export function makeIslandFeatures(d: IslandDef, avoid: { x: number; z: number }
   } else if (kind === 'red') {
     const items = scatterPts(mobile ? 5 : 9, 2, 10, 0.7, 14).map(([x, h, z]) => [x, h - 0.3, z, rnd() * 6.28, 0.7 + rnd() * 0.6, 1, (rnd() - 0.5) * 0.4]);
     const m = instanced(crystalCluster(), M().red, items, 'red-crystals'); if (m) grp.add(m);
+    if (d.biome === 'Frozen') {
+      const iceItems = scatterPts(mobile ? 12 : 20, 0.8, 10, 1.8, 8).map(([x, h, z]) => [x, h - 0.6, z, rnd() * 6.28, (1.8 + rnd() * 1.2) * size, 0.85 + rnd() * 0.35, (rnd() - 0.5) * 0.3]);
+      const ice = instanced(crystalCluster(), M().ice, iceItems, 'blue-ice'); if (ice) grp.add(ice);
+    }
   } else {
     const n = Math.round((d.biome === 'Lava' ? 22 : 16) + d.R / 9) * (mobile ? 0.6 : 1);
     const items = scatterPts(Math.round(n), 1.6, 9, 0.6, 7).map(([x, h, z]) => [x, h - 0.2, z, rnd() * 6.28, 1.7 + rnd() * 0.9, 1, (rnd() - 0.5) * 0.25]);

@@ -54,12 +54,14 @@ export class GroundSystem {
       Object.assign(sh.uniforms, this.uniforms, { uGSurf: surf });
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\n#define GROUND_STEPS ' + steps + '\n' + GROUND_PARS)
-        .replace('diffuseColor.rgb = c;', GROUND_APPLY + '\ndiffuseColor.rgb = c;')
+        .replace('diffuseColor.rgb = c;', GROUND_APPLY + (biome === 'Diamond' ? `
+c = mix(c, vec3(0.85, 0.48, 1.55) * dot(c, vec3(0.3, 0.59, 0.11)), gFade * smoothstep(-1.2, 0.5, wp.y));
+` : '') + '\ndiffuseColor.rgb = c;')
         .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>')
         .replace(/(roughnessFactor = mix\(roughnessFactor, max\(roughnessFactor, 0\.9\)[^\n]*\n)/, '$1roughnessFactor = mix(roughnessFactor, gRough, gFade);\n');
     };
     const key = m.customProgramCacheKey.bind(m);
-    m.customProgramCacheKey = () => key() + '-ground' + steps;
+    m.customProgramCacheKey = () => key() + '-ground' + steps + (biome === 'Diamond' ? '-diamond' : '');
     m.needsUpdate = true;
   }
 
