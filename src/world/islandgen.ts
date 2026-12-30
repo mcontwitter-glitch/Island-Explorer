@@ -357,7 +357,7 @@ function rules(d: IslandDef): Rule[] {
       L('deadtree', 5.5, 0.7, { slopeMax: 0.45, s0: 1.0, s1: 2.0 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
       L('crystal', 18, 0.55, { slopeMax: 0.6 }), L('grass', 3, 0.2), L('boulder', 15, 0.35, { slopeMax: 0.7 })];
     case 'Diamond': return [...under, ...beach,
-      L('crystaltree', 4.8, 0.8, { forest: -0.35, slopeMax: 0.5, s0: 0.9, s1: 1.45 }), L('palm', 9, 0.35, { hMin: 0.7, hMax: 12, slopeMax: 0.5, s0: 1.0, s1: 1.4 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }), L('crystal', 17, 0.7, { slopeMax: 0.9, s0: 2.6, s1: 4.6, hMin: 3 }),
+      L('crystaltree', 4.8, 0.8, { forest: -0.35, slopeMax: 0.5, s0: 0.9, s1: 1.45 }), L('palm', 9, 0.35, { hMin: 0.7, hMax: 12, slopeMax: 0.5, s0: 1.0, s1: 1.4 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }),
       L('grass', 1.6, 0.6), L('flower', 3, 0.45), L('bush', 4, 0.45)];
   }
 }

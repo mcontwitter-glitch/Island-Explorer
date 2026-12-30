@@ -28,7 +28,7 @@ export function featureParams(d: IslandDef): FeatureParams {
     cand.sort((p, q) => p.w - q.w);
     for (const c of cand) { if (angles.length >= n) break; if (angles.every(s => Math.abs(Math.atan2(Math.sin(s - c.a), Math.cos(s - c.a))) > Math.PI * 2 / (n + 2.2))) angles.push(c.a); }
   }
-  const snowH = d.biome === 'Frozen' ? 1.5 : d.biome === 'Mountain' ? Math.max(3.5, ph * 0.4) : 1e4;
+  const snowH = d.biome === 'Frozen' ? 1.5 : d.biome === 'Mountain' ? Math.max(2.5, ph * 0.2) : 1e4;
   const fp = { px, pz, top: ph, rimR, angles, snowH };
   cache.set(d.idx, fp); return fp;
 }
@@ -42,7 +42,7 @@ export function lavaMask(d: IslandDef, x: number, z: number): number {
   for (let i = 0; i < p.angles.length; i++) {
     const wig = (Math.sin(rr * 0.045 + i * 2.3) * 0.16 + Math.sin(rr * 0.11 + i * 5.1) * 0.07) * Math.min(1, rr / 30);
     let da = an - p.angles[i] - wig; da = Math.atan2(Math.sin(da), Math.cos(da));
-    const lat = Math.abs(da) * rr, w = 3.2 + rr * 0.06;
+    const lat = Math.abs(da) * rr, w = 4.0 + rr * 0.085;
     m = Math.max(m, 1 - Math.min(1, Math.max(0, (lat - w * 0.55) / (w * 0.45))));
   }
   return m;

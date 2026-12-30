@@ -234,7 +234,7 @@ if (uBiome < 1.5) { // Mountain / Frozen: snow-covered peaks and ground (full co
 if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide animated rivers radiating from the crater
   float land = smoothstep(0.5, 1.8, wp.y);
   float lumc = dot(c, vec3(0.3, 0.59, 0.11));
-  c = mix(c, vec3(0.055, 0.05, 0.047) * (0.55 + lumc * 1.8), 0.75 * land);
+  c = mix(c, vec3(0.045, 0.042, 0.04) * (0.6 + lumc * 1.2), 0.92 * land);
   vec2 dd = wp.xz - uLav.xy; float rr = length(dd); float an = atan(dd.y, dd.x);
   float riv = 1.0 - smoothstep(uLav.z * 0.85, uLav.z * 1.05, rr);
   for (int i = 0; i < 6; i++) {
@@ -242,7 +242,7 @@ if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide
     float fi = float(i);
     float wig = (sin(rr * 0.045 + fi * 2.3) * 0.16 + sin(rr * 0.11 + fi * 5.1) * 0.07) * min(1.0, rr / 30.0);
     float da = an - uLavA[i] - wig; da = atan(sin(da), cos(da));
-    float lat = abs(da) * rr, w = 3.2 + rr * 0.06;
+    float lat = abs(da) * rr, w = 4.0 + rr * 0.085;
     riv = max(riv, 1.0 - smoothstep(w * 0.55, w, lat));
   }
   riv *= land;
@@ -252,12 +252,12 @@ if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide
   float hot = riv * (1.0 - crust * 0.85);
   // glowing crack network over the rest of the rock
   float k1 = texture2D(uNoise, wp.xz * 0.028).r, k2 = texture2D(uNoise, wp.xz * 0.07 + 0.5).g;
-  float crack = max(1.0 - smoothstep(0.0, 0.035, abs(k1 - 0.5)), (1.0 - smoothstep(0.0, 0.03, abs(k2 - 0.5))) * 0.7) * land * (1.0 - riv) * (1.0 - wr / wt * 0.3);
+  float crack = max(1.0 - smoothstep(0.0, 0.016, abs(k1 - 0.5)), (1.0 - smoothstep(0.0, 0.012, abs(k2 - 0.5))) * 0.5) * land * (1.0 - riv) * (1.0 - wr / wt * 0.3) * (1.0 - smoothstep(50.0, 160.0, viewDist)); // mipmapped noise -> 0.5 far away: fade before it turns into speckle
   float pulse = 0.8 + 0.2 * sin(uTime * 1.6 + f * 9.0 + rr * 0.05);
   vec3 lavaC = mix(vec3(1.0, 0.3, 0.03), vec3(1.0, 0.78, 0.22), smoothstep(0.35, 0.85, hot * (1.0 - f * 0.5)));
   c = mix(c, lavaC * 0.6, hot);
   c = mix(c, vec3(0.03, 0.02, 0.018), riv * crust * 0.6);
-  glow = (hot * 4.5 + crack * 2.2) * pulse; glowCol = mix(vec3(1.0, 0.3, 0.04), lavaC, hot);
+  glow = (hot * 6.0 + crack * 1.4) * pulse; glowCol = mix(vec3(1.0, 0.3, 0.04), lavaC, hot);
   rough = mix(tRough, 0.4, riv);
   nW = normalize(mix(nW, gN, riv * 0.8));
 }

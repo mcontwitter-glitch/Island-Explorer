@@ -20,7 +20,7 @@ function shard(r: number, h: number, tip: number): THREE.BufferGeometry {
   const g = mergeGeometries([body.toNonIndexed(), cap.toNonIndexed()])!;
   // vertex colour gradient: deep base -> bright tip
   const pos = g.attributes.position, col = new Float32Array(pos.count * 3), H = h + tip;
-  for (let i = 0; i < pos.count; i++) { const t = pos.getY(i) / H; col[i * 3] = 0.45 + 0.55 * t; col[i * 3 + 1] = 0.4 + 0.6 * t; col[i * 3 + 2] = 0.6 + 0.4 * t; }
+  for (let i = 0; i < pos.count; i++) { const t = pos.getY(i) / H; col[i * 3] = 0.55 + 0.45 * t; col[i * 3 + 1] = 0.2 + 0.5 * t * t; col[i * 3 + 2] = 0.7 + 0.3 * t; }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   return g;
 }
@@ -72,10 +72,10 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, items: number
 let mats: Record<string, THREE.Material> | null = null;
 function M() {
   return mats ||= {
-    violet: new THREE.MeshStandardMaterial({ color: '#a45cff', emissive: '#6a1fe0', emissiveIntensity: 1.1, roughness: 0.12, metalness: 0.15, flatShading: true, vertexColors: true }),
+    violet: new THREE.MeshStandardMaterial({ color: '#7a1cff', emissive: '#6410e8', emissiveIntensity: 1.3, roughness: 0.3, metalness: 0.0, envMapIntensity: 0.5, flatShading: true, vertexColors: true }),
     red: new THREE.MeshStandardMaterial({ color: '#ff3a4a', emissive: '#c0101e', emissiveIntensity: 0.9, roughness: 0.15, metalness: 0.1, flatShading: true, vertexColors: true }),
     charred: new THREE.MeshStandardMaterial({ color: '#2b2420', roughness: 0.95, flatShading: true }),
-    bleached: new THREE.MeshStandardMaterial({ color: '#8c7a66', roughness: 0.9, flatShading: true }),
+    bleached: new THREE.MeshStandardMaterial({ color: '#5e4c3c', roughness: 0.9, flatShading: true }),
   };
 }
 
@@ -104,7 +104,7 @@ export function makeIslandFeatures(d: IslandDef, avoid: { x: number; z: number }
     // dominant central cluster on the summit (pushed off a corridor core if needed) + a ring of big ones around it
     let cx = p.px, cz = p.pz;
     for (let k = 0; k < 30 && trailW(d, cx - d.cx, cz - d.cz) > 0.5; k++) { cx += (rnd() - 0.5) * 8; cz += (rnd() - 0.5) * 8; }
-    items.push([cx, H(cx, cz) - 0.5, cz, rnd() * 6.28, 5.2 * size, 1.25, 0]);
+    items.push([cx, H(cx, cz) - 0.5, cz, rnd() * 6.28, 6.5 * size, 1.25, 0]);
     for (let k = 0; k < 5; k++) { const a = k / 5 * 6.28 + rnd(); const x = cx + Math.cos(a) * 9 * size, z = cz + Math.sin(a) * 9 * size; if (trailW(d, x - d.cx, z - d.cz) < 0.6) items.push([x, H(x, z) - 0.4, z, rnd() * 6.28, (2.2 + rnd() * 1.2) * size, 1, (rnd() - 0.5) * 0.5]); }
     for (const [x, h, z] of scatterPts(mobile ? 14 : Math.round(18 + d.R / 8), 1.4, 10, 0.9, 9)) items.push([x, h - 0.3, z, rnd() * 6.28, (1.2 + rnd() * 1.6) * size, 0.9 + rnd() * 0.4, (rnd() - 0.5) * 0.4]);
     const m = instanced(crystalCluster(), M().violet, items, 'violet-crystals'); if (m) grp.add(m);
@@ -115,7 +115,7 @@ export function makeIslandFeatures(d: IslandDef, avoid: { x: number; z: number }
     const m = instanced(crystalCluster(), M().red, items, 'red-crystals'); if (m) grp.add(m);
   } else {
     const n = Math.round((d.biome === 'Lava' ? 22 : 16) + d.R / 9) * (mobile ? 0.6 : 1);
-    const items = scatterPts(Math.round(n), 1.6, 9, 0.6, 7).map(([x, h, z]) => [x, h - 0.2, z, rnd() * 6.28, 1.4 + rnd() * 0.9, 1, (rnd() - 0.5) * 0.25]);
+    const items = scatterPts(Math.round(n), 1.6, 9, 0.6, 7).map(([x, h, z]) => [x, h - 0.2, z, rnd() * 6.28, 1.7 + rnd() * 0.9, 1, (rnd() - 0.5) * 0.25]);
     const m = instanced(deadTree(), d.biome === 'Lava' ? M().charred : M().bleached, items, 'dead-trees'); if (m) { m.castShadow = !mobile; grp.add(m); }
   }
   return grp.children.length ? grp : null;

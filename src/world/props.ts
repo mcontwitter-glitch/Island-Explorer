@@ -130,7 +130,7 @@ function applyPhotoreal() {
   if (has('palm_g')) { for (const lod of A.models.palm_g) for (const m of lod.mats) addWind(m, 0.1, 8); Object.assign(KINDS.palm, tree('palm_g', 11.5), { near: 24, tint: soft(['#ffffff', '#f6f8ea', '#fff8e8']) }); }
   else Object.assign(KINDS.palm, { geo: () => palm0.geo, mat: () => palm0.mats, lowGeo: () => palm1.geo, lowMat: () => palm1.mats, ...imp('palm', () => palm1.geo, () => palm1.mats), mid: 240, cards: false, near: 24, tint: soft(['#ffffff', '#f6f8ea', '#fff8e8']) });
   // rocks / boulders: photoscans, biome tint kept subtle
-  const ROCK_PR: Record<Biome, string> = { Mountain: '#ffffff', Frozen: '#d4dce8', Desert: '#ffd6b8', Slime: '#dfe8cf', Lava: '#6a6460', Diamond: '#f4f0ff' };
+  const ROCK_PR: Record<Biome, string> = { Mountain: '#c4c8d0', Frozen: '#d4dce8', Desert: '#ffd6b8', Slime: '#dfe8cf', Lava: '#6a6460', Diamond: '#f4f0ff' };
   const rv = A.variants.rocks_moss;
   const bigRock = rv.reduce((a, b) => (b.box.max.y - b.box.min.y > a.box.max.y - a.box.min.y ? b : a));
   if (has('rock')) Object.assign(KINDS.rock, { geo: mg('rock', 0, 1.5, true), mat: mm('rock', 0), lowGeo: mg('rock', 1, 1.5, true), lowMat: mm('rock', 1), near: 34, tint: (d: IslandDef) => ROCK_PR[d.biome] });
