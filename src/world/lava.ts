@@ -30,7 +30,7 @@ void main(){
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`;
-const VERT = '#include <common>\n#include <fog_pars_vertex>\nvarying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}';
+const VERT = '#include <common>\n#include <fog_pars_vertex>\nvarying vec2 vUv; varying vec3 vW; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.0); vW=w.xyz; w.y += 0.1 + clamp(distance(w.xyz, cameraPosition) * 0.012, 0.0, 6.0); /* ride above the coarser distant terrain LODs */ vec4 mvPosition=viewMatrix*w; gl_Position=projectionMatrix*mvPosition;\n#include <fog_vertex>\n}';
 
 function lavaMat(pool: boolean) {
   const m = new THREE.ShaderMaterial({
