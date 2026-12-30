@@ -32,7 +32,7 @@ const BIOME_TINT: Record<Biome, [string, string, string, string]> = {
   Frozen: ['#b4c8e0', '#eef8ff', '#d4e4ea', '#eef8ff'],
   Desert: ['#e8a878', '#ffd89a', '#ffe8b8', '#ffe0a8'],
   Slime: ['#e0e4d8', '#f4fff0', '#ffffff', '#8fae66'],
-  Lava: ['#ffffff', '#c8c0b8', '#8a8480', '#ffffff'],
+  Lava: ['#ffffff', '#a8a2a0', '#5a5654', '#ffffff'],
   Diamond: ['#d8ccf4', '#e4d8ff', '#f4eeff', '#eadcff'],
 };
 const ROUGH = [0.92, 0.32, 0.88, 0.82, 0.9, 0.55, 0.72, 0.9, 0.95];
@@ -235,7 +235,7 @@ if (uBiome < 1.5) { // Mountain / Frozen: snow-covered peaks and ground (full co
   nW = normalize(mix(nW, gN, sw * 0.5));
 }
 if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide animated rivers radiating from the crater
-  float land = smoothstep(0.5, 1.8, wp.y);
+  float land = smoothstep(-0.6, 0.9, wp.y); // black volcanic sand down to the waterline
   float lumc = dot(c, vec3(0.3, 0.59, 0.11));
   c = mix(c, vec3(0.026, 0.024, 0.025) * (0.6 + lumc * 1.0), 0.97 * land);
   vec2 dd = wp.xz - uLav.xy; float rr = length(dd); float an = atan(dd.y, dd.x);
@@ -258,10 +258,10 @@ if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide
   float crack = max(1.0 - smoothstep(0.0, 0.016, abs(k1 - 0.5)), (1.0 - smoothstep(0.0, 0.012, abs(k2 - 0.5))) * 0.5) * land * (1.0 - riv) * (1.0 - wr / wt * 0.3) * (1.0 - smoothstep(50.0, 160.0, viewDist)); // mipmapped noise -> 0.5 far away: fade before it turns into speckle
   float pulse = 0.8 + 0.2 * sin(uTime * 1.6 + f * 9.0 + rr * 0.05);
   // MultiSea #51: deep orange-red molten rock (never yellow-white), darker red at the crusted edges
-  vec3 lavaC = mix(vec3(0.62, 0.07, 0.01), vec3(1.0, 0.34, 0.04), smoothstep(0.3, 0.9, hot * (1.0 - f * 0.5)));
+  vec3 lavaC = mix(vec3(0.6, 0.06, 0.01), vec3(1.0, 0.3, 0.03), smoothstep(0.3, 0.9, hot * (1.0 - f * 0.5)));
   c = mix(c, lavaC * 0.55, hot);
   c = mix(c, vec3(0.03, 0.02, 0.018), riv * crust * 0.6);
-  glow = (hot * 2.4 + crack * 1.1) * pulse; glowCol = mix(vec3(0.85, 0.12, 0.015), lavaC, hot);
+  glow = (hot * 0.9 + crack * 0.8) * pulse; glowCol = mix(vec3(0.9, 0.1, 0.01), lavaC * vec3(0.95, 0.8, 0.8), hot); // kept low: tone mapping + bloom turn strong reds peach/white
   rough = mix(tRough, 0.4, riv);
   nW = normalize(mix(nW, gN, riv * 0.8));
 }

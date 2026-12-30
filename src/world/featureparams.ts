@@ -28,7 +28,7 @@ export function featureParams(d: IslandDef): FeatureParams {
     cand.sort((p, q) => p.w - q.w);
     for (const c of cand) { if (angles.length >= n) break; if (angles.every(s => Math.abs(Math.atan2(Math.sin(s - c.a), Math.cos(s - c.a))) > Math.PI * 2 / (n + 2.2))) angles.push(c.a); }
   }
-  const snowH = d.biome === 'Frozen' ? 1.5 : d.biome === 'Mountain' ? Math.max(2.5, ph * 0.2) : 1e4;
+  const snowH = d.biome === 'Frozen' ? 1.5 : d.biome === 'Mountain' ? Math.max(2.5, ph * 0.38) : 1e4;
   const fp = { px, pz, top: ph, rimR, angles, snowH };
   cache.set(d.idx, fp); return fp;
 }

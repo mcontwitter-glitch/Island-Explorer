@@ -217,7 +217,7 @@ export function sampleIsland(d: IslandDef, x: number, z: number, out: Sample = S
       const km = smoothstep(2, 15, rock);
       rock += km * ((ribs - 0.35) * 3.0 + folds * 4.0 + N.n2(wx * 0.23, wz * 0.23) * 0.4);
       land += Math.max(0, rock) * smoothstep(0.02, 0.20, t) + cm * 5;
-    } else land += mix(crag, terrace(crag, 4.2, 0.45), 0.45 * keep);
+    } else land += d.biome === 'Diamond' ? crag : mix(crag, terrace(crag, 4.2, 0.45), 0.45 * keep); // Diamond: smooth crystalline domes, no stepped ledges
   }
   // coastline: beaches with frequent rocky headlands / cliffs
   // coastline: mostly long gentle rises from the beach (the old 3..5+R/5 m ramp and frequent 5 m cliffs made a wall

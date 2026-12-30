@@ -21,7 +21,7 @@ void main(){
   float crust = smoothstep(0.46 - cool * 0.4, 0.6 - cool * 0.4, f + (1.0 - across) * 0.45);
   float hot = 1.0 - crust;
   float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + f * 9.0);
-  vec3 glow = mix(vec3(0.8, 0.1, 0.01), vec3(1.0, 0.36, 0.04), smoothstep(0.45, 0.95, hot * across)) * (1.5 + 1.1 * hot) * pulse;
+  vec3 glow = mix(vec3(0.8, 0.1, 0.01), vec3(1.0, 0.36, 0.04), smoothstep(0.45, 0.95, hot * across)) * (0.75 + 0.55 * hot) * pulse;
   vec3 rock = vec3(0.05, 0.035, 0.03) * (0.7 + 0.6 * n(q * 7.0));
   vec3 c = mix(rock, glow, hot);
   float a = uPool > 0.5 ? 1.0 : smoothstep(0.0, 0.22, across);
