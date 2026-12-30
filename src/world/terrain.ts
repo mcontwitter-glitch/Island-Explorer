@@ -259,10 +259,10 @@ if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide
   float pulse = 0.8 + 0.2 * sin(uTime * 1.6 + f * 9.0 + rr * 0.05);
   // MultiSea #51: deep orange-red molten rock (never yellow-white), darker red at the crusted edges
   vec3 lavaC = mix(vec3(0.6, 0.06, 0.01), vec3(1.0, 0.3, 0.03), smoothstep(0.3, 0.9, hot * (1.0 - f * 0.5)));
-  c = mix(c, lavaC * 0.55, hot);
+  c = mix(c, lavaC * 0.07, hot); // molten surface colour comes from emission; sunlit albedo/specular washed it to salmon
   c = mix(c, vec3(0.03, 0.02, 0.018), riv * crust * 0.6);
-  glow = (hot * 0.9 + crack * 0.8) * pulse; glowCol = mix(vec3(0.9, 0.1, 0.01), lavaC * vec3(0.95, 0.8, 0.8), hot); // kept low: tone mapping + bloom turn strong reds peach/white
-  rough = mix(tRough, 0.4, riv);
+  glow = (hot * 1.25 + crack * 0.8) * pulse; glowCol = mix(vec3(0.9, 0.1, 0.01), lavaC * vec3(1.0, 0.62, 0.6), hot); // kept low: tone mapping + bloom turn strong reds peach/white
+  rough = mix(tRough, 0.9, riv);
   nW = normalize(mix(nW, gN, riv * 0.8));
 }
 if (uBiome > 4.5) { // diamond: quartz veins glint
