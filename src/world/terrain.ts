@@ -4,6 +4,7 @@ import { IslandDef, WORLD_HALF, Biome } from './islandgen';
 import { WorkerPool } from './workers';
 import { Physics } from '../core/physics';
 import { CAUSTIC_GLSL } from '../core/textures';
+import { featureParams } from './featureparams';
 import { GFX } from '../core/quality';
 import { A, TL } from './assets';
 
@@ -36,7 +37,11 @@ const BIOME_TINT: Record<Biome, [string, string, string, string]> = {
 };
 const ROUGH = [0.92, 0.32, 0.88, 0.82, 0.9, 0.55, 0.72, 0.9, 0.95];
 
-export function makeTerrainMaterial(biome: Biome, detail = true, home = false): THREE.MeshStandardMaterial {
+export function makeTerrainMaterial(biome: Biome, detail = true, home = false, def?: IslandDef): THREE.MeshStandardMaterial {
+  const fp = def && (biome === 'Lava' || biome === 'Mountain' || biome === 'Frozen') ? featureParams(def) : null;
+  const lavA = [0, 0, 0, 0, 0, 0]; fp?.angles.forEach((a, i) => { if (i < 6) lavA[i] = a; });
+  const lav = new THREE.Vector4(fp?.px ?? 0, fp?.pz ?? 0, fp?.rimR ?? 0, fp ? Math.min(6, fp.angles.length) : 0);
+  const snowH = fp ? fp.snowH : 1e4;
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0 });
   if (home) m.defines = { HOME_ISLAND: 1 };
   const biomeId = BIOME_ID[biome];
@@ -50,6 +55,9 @@ export function makeTerrainMaterial(biome: Biome, detail = true, home = false): 
     sh.uniforms.uLay = { value: new THREE.Vector4(...L) };
     sh.uniforms.uTint = { value: T };
     sh.uniforms.uRough = { value: ROUGH };
+    sh.uniforms.uLav = { value: lav };
+    sh.uniforms.uLavA = { value: lavA };
+    sh.uniforms.uSnowH = { value: snowH };
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec4 aMat;\nattribute vec2 aSh;\nvarying vec4 vMat;\nvarying vec2 vSh;\nvarying vec3 vWPos;\nvarying vec3 vWN;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = aMat;\nvSh = aSh;\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvWN = normalize(mat3(modelMatrix) * objectNormal);');
@@ -59,6 +67,7 @@ precision highp sampler2DArray;
 uniform sampler2D uNoise; uniform float uTime; uniform float uBiome;
 uniform sampler2DArray uCol; uniform sampler2DArray uNrm; uniform vec4 uLay; uniform vec3 uTint[4]; uniform float uRough[9];
 varying vec4 vMat; varying vec2 vSh; varying vec3 vWPos; varying vec3 vWN;
+uniform vec4 uLav; uniform float uLavA[6]; uniform float uSnowH;
 ${CAUSTIC_GLSL}
 struct Smp { vec3 c; vec3 n; float h; };
 // planar (top-down) sample with two rotated scales blended by a macro noise to kill tiling; returns world-space normal
@@ -213,11 +222,44 @@ if (uBiome > 2.5 && uBiome < 3.5) { // slime pools: glossy, slowly flowing
   glow = pool * (0.06 + 0.05 * flow); glowCol = vec3(0.45, 0.95, 0.08);
   nW = normalize(mix(nW, gN, pool));
 }
-if (uBiome > 3.5 && uBiome < 4.5) { // lava: dark crust over glowing seams
-  float crust = smoothstep(0.42, 0.62, texture2D(uNoise, wp.xz * 0.11 + vec2(uTime * 0.004, 0.0)).b + texture2D(uNoise, wp.xz * 0.5).g * 0.3);
-  float pulse = 0.75 + 0.25 * sin(uTime * 1.3 + nA.r * 9.0);
-  c = mix(c, c * 0.35, spW * crust);
-  glow = spW * (1.0 - crust * 0.95) * 6.0 * pulse; glowCol = vec3(1.0, 0.28, 0.04);
+if (uBiome < 1.5) { // Mountain / Frozen: snow-covered peaks and ground (full cover on flats, dusting on cliffs)
+  float sn = smoothstep(uSnowH - 1.5, uSnowH + 2.5, wp.y + (nA.g - 0.5) * 7.0 + (nB.r - 0.5) * 2.0);
+  float flatS = smoothstep(0.35, 0.7, gN.y + (nB.g - 0.5) * 0.25);
+  float sw = sn * mix(0.45, 1.0, flatS);
+  vec3 snowC = vec3(0.84, 0.88, 0.95) * (0.92 + 0.14 * nB.g);
+  c = mix(c, snowC, sw);
+  rough = mix(tRough, 0.6, sw);
+  nW = normalize(mix(nW, gN, sw * 0.5));
+}
+if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide animated rivers radiating from the crater
+  float land = smoothstep(0.5, 1.8, wp.y);
+  float lumc = dot(c, vec3(0.3, 0.59, 0.11));
+  c = mix(c, vec3(0.055, 0.05, 0.047) * (0.55 + lumc * 1.8), 0.75 * land);
+  vec2 dd = wp.xz - uLav.xy; float rr = length(dd); float an = atan(dd.y, dd.x);
+  float riv = 1.0 - smoothstep(uLav.z * 0.85, uLav.z * 1.05, rr);
+  for (int i = 0; i < 6; i++) {
+    if (float(i) >= uLav.w) break;
+    float fi = float(i);
+    float wig = (sin(rr * 0.045 + fi * 2.3) * 0.16 + sin(rr * 0.11 + fi * 5.1) * 0.07) * min(1.0, rr / 30.0);
+    float da = an - uLavA[i] - wig; da = atan(sin(da), cos(da));
+    float lat = abs(da) * rr, w = 3.2 + rr * 0.06;
+    riv = max(riv, 1.0 - smoothstep(w * 0.55, w, lat));
+  }
+  riv *= land;
+  vec2 q = vec2(an * max(rr, 8.0) * 0.07, rr * 0.05 - uTime * 0.09);
+  float f = texture2D(uNoise, q).g * 0.6 + texture2D(uNoise, q * 2.3 + 0.37).b * 0.4;
+  float crust = smoothstep(0.58, 0.72, f + (1.0 - riv) * 0.5);
+  float hot = riv * (1.0 - crust * 0.85);
+  // glowing crack network over the rest of the rock
+  float k1 = texture2D(uNoise, wp.xz * 0.028).r, k2 = texture2D(uNoise, wp.xz * 0.07 + 0.5).g;
+  float crack = max(1.0 - smoothstep(0.0, 0.035, abs(k1 - 0.5)), (1.0 - smoothstep(0.0, 0.03, abs(k2 - 0.5))) * 0.7) * land * (1.0 - riv) * (1.0 - wr / wt * 0.3);
+  float pulse = 0.8 + 0.2 * sin(uTime * 1.6 + f * 9.0 + rr * 0.05);
+  vec3 lavaC = mix(vec3(1.0, 0.3, 0.03), vec3(1.0, 0.78, 0.22), smoothstep(0.35, 0.85, hot * (1.0 - f * 0.5)));
+  c = mix(c, lavaC * 0.6, hot);
+  c = mix(c, vec3(0.03, 0.02, 0.018), riv * crust * 0.6);
+  glow = (hot * 4.5 + crack * 2.2) * pulse; glowCol = mix(vec3(1.0, 0.3, 0.04), lavaC, hot);
+  rough = mix(tRough, 0.4, riv);
+  nW = normalize(mix(nW, gN, riv * 0.8));
 }
 if (uBiome > 4.5) { // diamond: quartz veins glint
   float vein = smoothstep(0.66, 0.72, texture2D(uNoise, wp.xz * 0.09 + wp.y * 0.05).b) * max(spW, rockW * 0.5);
@@ -323,7 +365,7 @@ export class Terrain {
   levelsN: number[];
   constructor(public defs: IslandDef[], private pool: WorkerPool, private physics: Physics, mobile: boolean) {
     this.levelsN = mobile ? [256, 112, 40] : GFX.t >= 2 ? [832, 256, 72] : [640, 192, 64];
-    this.islands = defs.map(def => ({ def, mat: makeTerrainMaterial(def.biome, true, def.idx === 0), land: [null, null, null], level: -1, pending: new Set(), skirt: null, collider: null, colliderLevel: 9, lastUsed0: 0 }));
+    this.islands = defs.map(def => ({ def, mat: makeTerrainMaterial(def.biome, true, def.idx === 0, def), land: [null, null, null], level: -1, pending: new Set(), skirt: null, collider: null, colliderLevel: 9, lastUsed0: 0 }));
     const T = this.texSize;
     const hd = new Uint16Array(T * T).fill(THREE.DataUtils.toHalfFloat(-80));
     this.heightTex = new THREE.DataTexture(hd, T, T, THREE.RedFormat, THREE.HalfFloatType);

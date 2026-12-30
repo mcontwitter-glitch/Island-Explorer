@@ -2,6 +2,7 @@
 // Pure functions, used by both the terrain workers and the main thread (physics/gameplay queries).
 import { Noise, mulberry32, clamp, smoothstep, mix, smax } from '../core/noise';
 import roster from '../data/roster.json';
+import { featureParams, lavaMask } from './featureparams';
 
 export type Biome = 'Mountain' | 'Frozen' | 'Desert' | 'Slime' | 'Lava' | 'Diamond';
 export interface LilFootNFT { id: number; traits: Record<string, string> }
@@ -335,7 +336,7 @@ function rules(d: IslandDef): Rule[] {
   const L = (k: PropKind, cell: number, p: number, o: Partial<Rule> = {}): Rule => ({ kind: k, cell, p, hMin: 1.6, hMax: 400, slopeMax: 0.32, s0: 0.8, s1: 1.25, landOnly: true, ...o });
   switch (d.biome) {
     case 'Mountain': return [...under, ...beach,
-      L('pine', 3.4, 0.9, { hMin: 1.9, hMax: d.peak * 0.85, slopeMax: 0.8, s0: 0.65, s1: 1.45 }), L('oak', 5.5, 0.75, { hMax: 22, slopeMax: 0.45, s0: 0.85, s1: 1.5 }), L('palm', 7, 0.6, { hMin: 0.9, hMax: 5, slopeMax: 0.4, s0: 0.95, s1: 1.4 }),
+      L('pine', 3.4, 0.9, { hMin: 1.9, hMax: d.peak * 0.85, slopeMax: 0.8, s0: 0.65, s1: 1.45 }), L('snowpine', 3.6, 0.85, { hMin: featureParams(d).snowH - 1, slopeMax: 0.8, s0: 0.65, s1: 1.4 }), L('oak', 5.5, 0.75, { hMax: 22, slopeMax: 0.45, s0: 0.85, s1: 1.5 }), L('palm', 7, 0.6, { hMin: 0.9, hMax: 5, slopeMax: 0.4, s0: 0.95, s1: 1.4 }),
       L('bush', 2.8, 0.55, { forest: -0.3, slopeMax: 0.45 }), L('grass', 1.5, 0.85, { hMax: d.peak * 0.62 }), L('flower', 3, 0.3, { hMax: 25 }), L('crystal', 26, 0.55, { slopeMax: 0.6, s0: 0.8, s1: 1.6 })];
     case 'Frozen': return [...under, ...beach,
       L('snowpine', 3.6, 0.85, { slopeMax: 0.7, s0: 0.75, s1: 1.4 }), L('icespike', 11, 0.45, { slopeMax: 0.5, s0: 0.7, s1: 1.6 }),
@@ -356,7 +357,7 @@ function rules(d: IslandDef): Rule[] {
       L('deadtree', 5.5, 0.7, { slopeMax: 0.45, s0: 1.0, s1: 2.0 }), L('obsidian', 9, 0.5, { slopeMax: 0.6, s0: 0.6, s1: 1.6 }),
       L('crystal', 18, 0.55, { slopeMax: 0.6 }), L('grass', 3, 0.2), L('boulder', 15, 0.35, { slopeMax: 0.7 })];
     case 'Diamond': return [...under, ...beach,
-      L('crystaltree', 4.8, 0.8, { forest: -0.35, slopeMax: 0.5, s0: 0.9, s1: 1.45 }), L('palm', 6, 0.65, { hMin: 0.7, hMax: 40, slopeMax: 0.5, s0: 1.0, s1: 1.4 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }), L('crystal', 17, 0.7, { slopeMax: 0.9, s0: 2.6, s1: 4.6, hMin: 3 }),
+      L('crystaltree', 4.8, 0.8, { forest: -0.35, slopeMax: 0.5, s0: 0.9, s1: 1.45 }), L('palm', 9, 0.35, { hMin: 0.7, hMax: 12, slopeMax: 0.5, s0: 1.0, s1: 1.4 }), L('crystal', 8, 0.55, { slopeMax: 0.6, s0: 0.7, s1: 1.8 }), L('crystal', 17, 0.7, { slopeMax: 0.9, s0: 2.6, s1: 4.6, hMin: 3 }),
       L('grass', 1.6, 0.6), L('flower', 3, 0.45), L('bush', 4, 0.45)];
   }
 }
@@ -384,7 +385,8 @@ export function scatter(d: IslandDef, toward?: { cx: number; cz: number }): Part
       const h = s.h;
       if (h < r.hMin || h > r.hMax) continue;
       if (d.biome === 'Slime' && s.special > 0.3 && r.landOnly) continue;
-      if (d.biome === 'Lava' && s.special > 0.2 && r.landOnly) continue;
+      if (d.biome === 'Lava' && (s.special > 0.2 || lavaMask(d, x, z) > 0.02) && r.landOnly) continue;
+      if ((d.biome === 'Mountain' || d.biome === 'Frozen') && r.kind === 'pine' && s.h > featureParams(d).snowH - 1) continue;
       const isTree = TREES.has(r.kind), isUnder = r.kind === 'bush' && r.landOnly;
       if (r.forest !== undefined && !isTree) {
         if (forestN(d, x, z) < r.forest) continue;
@@ -407,9 +409,9 @@ export function scatter(d: IslandDef, toward?: { cx: number; cz: number }): Part
         const water = 1 - smoothstep(4, 28, sd);
         const high = smoothstep(0.45, 0.85, h / Math.max(8, d.peak));
         let dens: number;
-        if (r.kind === 'palm') dens = (1 - smoothstep(12, 24, sd)) * (0.35 + 0.65 * smoothstep(-0.1, 0.3, grove));
+        if (r.kind === 'palm') dens = Math.max((1 - smoothstep(12, 24, sd)) * (0.45 + 0.55 * smoothstep(-0.1, 0.3, grove)), d.biome === 'Diamond' ? 0 : 0.55 * smoothstep(-0.25, 0.15, grove + hollow * 0.3));
         else if (isUnder) dens = 0.25 + 0.75 * (smoothstep(-0.15, 0.1, grove) * (1 - smoothstep(0.3, 0.55, grove)) + smoothstep(0.1, 0.4, grove) * 0.5);
-        else dens = smoothstep(-0.35, 0.05, grove + hollow * 0.3 + water * 0.15) * (1 - 0.55 * high);
+        else dens = (0.3 + 0.7 * smoothstep(-0.35, 0.05, grove + hollow * 0.3 + water * 0.15)) * (1 - 0.4 * high);
         dens *= 1 - smoothstep(0.55, 1.4, slope);
         if (rnd() > dens) continue;
         if (isTree) {

@@ -61,7 +61,7 @@ export function makeLavaFlows(d: IslandDef, avoid: { x: number; z: number }[], m
   const pool = new THREE.Mesh(new THREE.CircleGeometry(poolR, mobile ? 20 : 32), lavaMat(true));
   pool.rotation.x = -Math.PI / 2; pool.position.set(px, poolY, pz); grp.add(pool);
   // channels
-  const n = mobile ? 4 : 5 + (d.seed % 2);
+  const n = 0; // rivers are now painted by the terrain shader itself (features.ts / terrain.ts) so LODs can't hide them
   const mat = lavaMat(false);
   const pos: number[] = [], uv: number[] = [], idx: number[] = [];
   const e = 1.2;
