@@ -231,6 +231,7 @@ export class Props {
   private addCliffs(def: IslandDef, g: THREE.Group) {
     // Home island cliffs are continuous, eroded terrain, with matching heightfield collision.
     if (def.idx === 0) return undefined;
+    if (def.biome === 'Mountain' || def.biome === 'Frozen' || def.biome === 'Lava') return undefined; // single natural peak, no ledge blocks
     const src = A.models.cliff_g; if (!src) return undefined;
     const lod = src[Math.min(def.idx === 0 ? 0 : 1, src.length - 1)];
     const geo = cg('cliff-' + (def.idx === 0 ? 0 : 1), () => fitted(lod, 1, false));

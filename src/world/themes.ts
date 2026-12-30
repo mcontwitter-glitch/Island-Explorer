@@ -12,15 +12,15 @@ export const THEMES: Record<string, Theme> = {
   // home / open sea: clean tropical late morning, light turquoise haze
   Home:     { sun: '#fff0d8', sunI: 4.6, fog: '#a9d1e8', fogD: 0.00028, env: 0.82, bg: 1.00, tint: [1.00, 1.00, 1.00], sat: 1.06, con: 1.06 },
   // golden alpine afternoon: warm low-feeling sun, cool blue-grey distance, crisp contrast
-  Mountain: { sun: '#ffcf96', sunI: 5.3, fog: '#adbfcf', fogD: 0.00050, env: 0.70, bg: 0.92, tint: [1.06, 1.00, 0.91], sat: 1.04, con: 1.14 },
+  Mountain: { sun: '#fff0e0', sunI: 5.0, fog: '#b4c0cc', fogD: 0.00050, env: 0.78, bg: 0.94, tint: [1.00, 1.00, 1.03], sat: 1.00, con: 1.12 }, // MultiSea #33: grey granite, white snow, cool clear air
   // pale overcast winter: weak blue-white sun, soft bright fog, low contrast, desaturated
-  Frozen:   { sun: '#dde8ff', sunI: 3.4, fog: '#d3dfea', fogD: 0.00115, env: 1.12, bg: 1.05, tint: [0.91, 0.98, 1.10], sat: 0.80, con: 0.96 },
+  Frozen:   { sun: '#e4f2ff', sunI: 3.6, fog: '#cfe4ee', fogD: 0.00115, env: 1.12, bg: 1.05, tint: [0.91, 0.98, 1.10], sat: 0.80, con: 0.96 },
   // hot amber afternoon, sandy haze
   Desert:   { sun: '#ffc888', sunI: 6.0, fog: '#d9c6a8', fogD: 0.00080, env: 0.78, bg: 1.00, tint: [1.12, 1.01, 0.84], sat: 1.00, con: 1.16 },
   // humid swamp: muted olive light, thick grey-green air
   Slime:    { sun: '#eaf2c4', sunI: 3.7, fog: '#a8b8a0', fogD: 0.00130, env: 0.70, bg: 0.86, tint: [0.96, 1.03, 0.90], sat: 0.90, con: 1.04 },
   // smoky dusk: ember sun through ash, warm grey haze (no brown band), dimmer sky
-  Lava:     { sun: '#ffc2a0', sunI: 3.4, fog: '#9a9594', fogD: 0.00070, env: 0.55, bg: 0.70, tint: [1.05, 0.97, 0.94], sat: 0.96, con: 1.15 },
+  Lava:     { sun: '#ffb898', sunI: 3.2, fog: '#8a7f7c', fogD: 0.00075, env: 0.50, bg: 0.66, tint: [1.07, 0.95, 0.92], sat: 1.02, con: 1.18 }, // MultiSea #51: charcoal rock + red-orange glow, ember-tinted ash haze
   // crisp cool jewel light: bright white sun, lilac-blue air, clean contrast
   Diamond:  { sun: '#f6f0ff', sunI: 5.2, fog: '#bcc6ea', fogD: 0.00050, env: 1.10, bg: 1.06, tint: [0.97, 0.97, 1.09], sat: 1.06, con: 1.10 },
 };

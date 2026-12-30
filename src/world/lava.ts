@@ -21,7 +21,7 @@ void main(){
   float crust = smoothstep(0.46 - cool * 0.4, 0.6 - cool * 0.4, f + (1.0 - across) * 0.45);
   float hot = 1.0 - crust;
   float pulse = 0.85 + 0.15 * sin(uTime * 2.0 + f * 9.0);
-  vec3 glow = mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.72, 0.2), smoothstep(0.55, 0.95, hot * across)) * (2.6 + 2.2 * hot) * pulse;
+  vec3 glow = mix(vec3(0.8, 0.1, 0.01), vec3(1.0, 0.36, 0.04), smoothstep(0.45, 0.95, hot * across)) * (1.5 + 1.1 * hot) * pulse;
   vec3 rock = vec3(0.05, 0.035, 0.03) * (0.7 + 0.6 * n(q * 7.0));
   vec3 c = mix(rock, glow, hot);
   float a = uPool > 0.5 ? 1.0 : smoothstep(0.0, 0.22, across);
@@ -122,7 +122,7 @@ export function makeLavaFlows(d: IslandDef, avoid: { x: number; z: number }[], m
       fragmentShader: 'uniform vec3 uCol; uniform float uOp; varying float vA; void main(){ float r = length(gl_PointCoord - 0.5); float a = (1.0 - smoothstep(0.0, 0.5, r)) * vA * uOp; gl_FragColor = vec4(uCol, a); }' });
     const o = new THREE.Points(g, m); o.frustumCulled = false; o.renderOrder = 4; return o;
   };
-  grp.add(pts(mobile ? 40 : 90, 0.35, new THREE.Color(3.0, 1.0, 0.25), 26, poolR * 1.4, THREE.AdditiveBlending, 1));
+  grp.add(pts(mobile ? 40 : 90, 0.35, new THREE.Color(2.0, 0.45, 0.06), 26, poolR * 1.4, THREE.AdditiveBlending, 1));
   grp.add(pts(mobile ? 8 : 16, 22, new THREE.Color(0.22, 0.2, 0.2), 55, poolR * 0.8, THREE.NormalBlending, 0.35));
   return grp;
 }

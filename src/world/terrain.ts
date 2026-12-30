@@ -24,16 +24,16 @@ const BIOME_LAYERS: Record<Biome, [number, number, number, number]> = {
   Desert: [TL.sandstone, TL.sand, TL.sand, TL.sand],
   Slime: [TL.rock, TL.grass, TL.sand, TL.moss],
   Lava: [TL.volcanic, TL.volcanic, TL.volcanic, TL.volcanic],
-  Diamond: [TL.rock, TL.grass, TL.sand, TL.snow],
+  Diamond: [TL.rock, TL.snow, TL.sand, TL.snow], // lavender-white crystalline ground (MultiSea #83)
 };
 // linear tints applied per slot (photo textures are neutral; biomes keep their identity subtly)
 const BIOME_TINT: Record<Biome, [string, string, string, string]> = {
   Mountain: ['#ffffff', '#ffffff', '#ffffff', '#ffffff'],
-  Frozen: ['#c8d4e6', '#ffffff', '#d8dcdc', '#ffffff'],
-  Desert: ['#ffd2b0', '#ffe2b8', '#fff0d8', '#ffe8c8'],
+  Frozen: ['#b4c8e0', '#eef8ff', '#d4e4ea', '#eef8ff'],
+  Desert: ['#e8a878', '#ffd89a', '#ffe8b8', '#ffe0a8'],
   Slime: ['#e0e4d8', '#f4fff0', '#ffffff', '#8fae66'],
   Lava: ['#ffffff', '#c8c0b8', '#8a8480', '#ffffff'],
-  Diamond: ['#f0ecff', '#d8fff0', '#ffffff', '#f4e4ff'],
+  Diamond: ['#d8ccf4', '#e4d8ff', '#f4eeff', '#eadcff'],
 };
 const ROUGH = [0.92, 0.32, 0.88, 0.82, 0.9, 0.55, 0.72, 0.9, 0.95];
 
@@ -226,7 +226,10 @@ if (uBiome < 1.5) { // Mountain / Frozen: snow-covered peaks and ground (full co
   float sn = smoothstep(uSnowH - 1.5, uSnowH + 2.5, wp.y + (nA.g - 0.5) * 7.0 + (nB.r - 0.5) * 2.0);
   float flatS = smoothstep(0.35, 0.7, gN.y + (nB.g - 0.5) * 0.25);
   float sw = sn * mix(0.45, 1.0, flatS);
-  vec3 snowC = vec3(0.84, 0.88, 0.95) * (0.92 + 0.14 * nB.g);
+  vec3 snowC = (uBiome < 0.5 ? vec3(0.86, 0.88, 0.92) : vec3(0.80, 0.90, 0.96)) * (0.92 + 0.14 * nB.g);
+  // grey granite (Mountain) / blue-grey ice rock (Frozen) instead of warm sandstone
+  float rk = wr / wt; float lg = dot(c, vec3(0.3, 0.59, 0.11));
+  c = mix(c, vec3(lg) * (uBiome < 0.5 ? vec3(0.95, 0.97, 1.0) : vec3(0.86, 0.94, 1.06)), rk * 0.85);
   c = mix(c, snowC, sw);
   rough = mix(tRough, 0.6, sw);
   nW = normalize(mix(nW, gN, sw * 0.5));
@@ -234,7 +237,7 @@ if (uBiome < 1.5) { // Mountain / Frozen: snow-covered peaks and ground (full co
 if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide animated rivers radiating from the crater
   float land = smoothstep(0.5, 1.8, wp.y);
   float lumc = dot(c, vec3(0.3, 0.59, 0.11));
-  c = mix(c, vec3(0.032, 0.031, 0.031) * (0.6 + lumc * 1.0), 0.96 * land);
+  c = mix(c, vec3(0.026, 0.024, 0.025) * (0.6 + lumc * 1.0), 0.97 * land);
   vec2 dd = wp.xz - uLav.xy; float rr = length(dd); float an = atan(dd.y, dd.x);
   float riv = 1.0 - smoothstep(uLav.z * 0.85, uLav.z * 1.05, rr);
   for (int i = 0; i < 6; i++) {
@@ -254,10 +257,11 @@ if (uBiome > 3.5 && uBiome < 4.5) { // lava: charcoal rock, glowing cracks, wide
   float k1 = texture2D(uNoise, wp.xz * 0.028).r, k2 = texture2D(uNoise, wp.xz * 0.07 + 0.5).g;
   float crack = max(1.0 - smoothstep(0.0, 0.016, abs(k1 - 0.5)), (1.0 - smoothstep(0.0, 0.012, abs(k2 - 0.5))) * 0.5) * land * (1.0 - riv) * (1.0 - wr / wt * 0.3) * (1.0 - smoothstep(50.0, 160.0, viewDist)); // mipmapped noise -> 0.5 far away: fade before it turns into speckle
   float pulse = 0.8 + 0.2 * sin(uTime * 1.6 + f * 9.0 + rr * 0.05);
-  vec3 lavaC = mix(vec3(1.0, 0.3, 0.03), vec3(1.0, 0.78, 0.22), smoothstep(0.35, 0.85, hot * (1.0 - f * 0.5)));
-  c = mix(c, lavaC * 0.6, hot);
+  // MultiSea #51: deep orange-red molten rock (never yellow-white), darker red at the crusted edges
+  vec3 lavaC = mix(vec3(0.62, 0.07, 0.01), vec3(1.0, 0.34, 0.04), smoothstep(0.3, 0.9, hot * (1.0 - f * 0.5)));
+  c = mix(c, lavaC * 0.55, hot);
   c = mix(c, vec3(0.03, 0.02, 0.018), riv * crust * 0.6);
-  glow = (hot * 6.0 + crack * 1.4) * pulse; glowCol = mix(vec3(1.0, 0.3, 0.04), lavaC, hot);
+  glow = (hot * 2.4 + crack * 1.1) * pulse; glowCol = mix(vec3(0.85, 0.12, 0.015), lavaC, hot);
   rough = mix(tRough, 0.4, riv);
   nW = normalize(mix(nW, gN, riv * 0.8));
 }

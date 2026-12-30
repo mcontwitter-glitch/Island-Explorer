@@ -142,16 +142,14 @@ export function sampleIsland(d: IslandDef, x: number, z: number, out: Sample = S
   switch (d.biome) {
     case 'Mountain': {
       const ridge = N.ridged(lx * 0.0085 + s, lz * 0.0085 + s, 6);
-      land = 5 + hills * 9 + pk * Math.pow(t, 1.6) * (0.35 + 0.75 * ridge);
-      const tr = terrace(land, 6.5, 0.6);
-      land = mix(land, tr, 0.3 * keep * smoothstep(8, 20, land));
+      // one continuous granite massif: smooth cone from the shore, low-frequency ridges/gullies, no terrace steps
+      land = 4 + hills * 6 + pk * Math.pow(t, 1.6) * (0.62 + 0.45 * ridge);
       out.strata = 0.6;
       break;
     }
     case 'Frozen': {
       const ridge = N.ridged(lx * 0.012 + s, lz * 0.012, 4);
-      land = 6 + hills * 9 * (0.4 + t) + pk * Math.pow(t, 1.6) * (0.5 + ridge * 0.7);
-      land = mix(land, terrace(land, 4.2, 0.5), 0.45 * keep);
+      land = 5 + hills * 7 * (0.4 + t) + pk * Math.pow(t, 1.6) * (0.6 + ridge * 0.55);
       out.strata = 0.8;
       break;
     }
@@ -180,7 +178,6 @@ export function sampleIsland(d: IslandDef, x: number, z: number, out: Sample = S
       const cone = pk * 0.85 * Math.pow(t, 1.9);
       const crater = smoothstep(0.8, 0.94, t);
       land = 4 + hills * 5 + cone + ridge * 3.5 * t - crater * pk * 0.3;
-      land = mix(land, terrace(land, 2.8, 0.5), 0.2 * keep);
       const flow = smoothstep(0.9, 0.97, N.ridged(lx * 0.028 + s, lz * 0.028 + 4, 2)) * smoothstep(0.2, 0.5, t);
       out.special = Math.max(flow, crater * smoothstep(0.86, 0.95, t));
       out.strata = 0.7;
@@ -196,7 +193,8 @@ export function sampleIsland(d: IslandDef, x: number, z: number, out: Sample = S
     }
   }
   { // rocky core: steep faceted crags / granite domes rising out of the canopy (each theme its own rock)
-    const CORE: Record<Biome, number> = { Mountain: 0.85, Frozen: 0.75, Desert: 0.4, Slime: 0.65, Lava: 0.5, Diamond: 0.75 };
+    // peaked islands (Mountain / Frozen / Lava) get no crag masses: their single peak is the landform (no flat-topped ledge pillars)
+    const CORE: Record<Biome, number> = { Mountain: 0, Frozen: 0, Desert: 0.4, Slime: 0.65, Lava: 0, Diamond: 0.75 };
     // a few broad rock masses per island (domes / blocky massifs), steep stepped flanks, vegetated ledges on top
     const b = N.fbm(lx * 0.0085 + s + 50, lz * 0.0085 - s, 3) + (t - 0.5) * 0.35;
     const cm = smoothstep(0.1, 0.5, b) * smoothstep(0.08, 0.4, t) * (1 - 0.8 * tw);
@@ -224,7 +222,8 @@ export function sampleIsland(d: IslandDef, x: number, z: number, out: Sample = S
   // coastline: beaches with frequent rocky headlands / cliffs
   // coastline: mostly long gentle rises from the beach (the old 3..5+R/5 m ramp and frequent 5 m cliffs made a wall
   // around most islands); a few rocky headlands stay for looks, never across a walking corridor
-  const cliffM = smoothstep(0.22, 0.4, N.fbm(lx * 0.009 + s + 21, lz * 0.009 - 7, 3)) * (d.R > 40 ? 1 : 0.5) * keep;
+  const peaked = d.idx !== 0 && (d.biome === 'Mountain' || d.biome === 'Frozen' || d.biome === 'Lava');
+  const cliffM = peaked ? 0 : smoothstep(0.22, 0.4, N.fbm(lx * 0.009 + s + 21, lz * 0.009 - 7, 3)) * (d.R > 40 ? 1 : 0.5) * keep;
   const beach = Math.min(sd * 0.085, 1.5);
   const inl = smoothstep(2.5, 9 + R * 0.5, sd);
   const cliffRise = smoothstep(0.4, 7, sd);
