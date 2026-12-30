@@ -26,6 +26,8 @@ import { GroundSystem } from '../world/ground';
 import { on } from '../core/layers';
 import { addScan, SCANS } from './structures';
 import { Storm, makeStormSky } from '../world/storm';
+/** how high a boat's origin rides above the water surface (hull keel is ~0.8 m below the gunwale) */
+const BOAT_DRAFT = 0.4;
 
 const SAVE_KEY = 'multisea-islands-save-v1';
 type Mode = 'ground' | 'swim' | 'boat' | 'dead';
@@ -323,8 +325,8 @@ export class Game {
     }
     const p: Placed = { type, x, y, z, rot, model, colliders };
     if (record) this.placed.push(p);
-    if (type === 'boat') model.group.position.y = 0.25; // parked boats float at the same draft as a ridden one (was sunk to the gunwale)
-    if (type === 'boat') this.boats.push({ placed: p, pos: new THREE.Vector3(x, 0.25, z), yaw: rot, speed: 0, pitch: 0, roll: 0 });
+    if (type === 'boat') model.group.position.y = BOAT_DRAFT; // parked boats float at the same draft as a ridden one (was sunk to the gunwale)
+    if (type === 'boat') this.boats.push({ placed: p, pos: new THREE.Vector3(x, BOAT_DRAFT, z), yaw: rot, speed: 0, pitch: 0, roll: 0 });
     return p;
   }
 
@@ -576,7 +578,7 @@ export class Game {
     const hc = waterHeight(b.pos.x, b.pos.z, t);
     const hb = waterHeight(b.pos.x + dir.x * 2, b.pos.z + dir.z * 2, t), hs = waterHeight(b.pos.x - dir.x * 2, b.pos.z - dir.z * 2, t);
     const hp = waterHeight(b.pos.x + dir.z * 0.9, b.pos.z - dir.x * 0.9, t), hsb = waterHeight(b.pos.x - dir.z * 0.9, b.pos.z + dir.x * 0.9, t);
-    b.pos.y += (hc + 0.25 - b.pos.y) * Math.min(1, dt * 6);
+    b.pos.y += (hc + BOAT_DRAFT - b.pos.y) * Math.min(1, dt * 6);
     b.pitch += (Math.atan2(hb - hs, 4) - b.pitch) * Math.min(1, dt * 4);
     b.roll += (Math.atan2(hp - hsb, 1.8) + ax.x * b.speed * 0.006 - b.roll) * Math.min(1, dt * 4);
     const g = b.placed.model.group;
@@ -601,7 +603,7 @@ export class Game {
     const hc = waterHeight(b.pos.x, b.pos.z, t);
     const hb = waterHeight(b.pos.x + dir.x * 2, b.pos.z + dir.z * 2, t), hs = waterHeight(b.pos.x - dir.x * 2, b.pos.z - dir.z * 2, t);
     const hp = waterHeight(b.pos.x + dir.z * 0.9, b.pos.z - dir.x * 0.9, t), hsb = waterHeight(b.pos.x - dir.z * 0.9, b.pos.z + dir.x * 0.9, t);
-    b.pos.y += (hc + 0.25 - b.pos.y) * Math.min(1, dt * 6);
+    b.pos.y += (hc + BOAT_DRAFT - b.pos.y) * Math.min(1, dt * 6);
     b.pitch += (Math.atan2(hb - hs, 4) - b.pitch) * Math.min(1, dt * 4);
     b.roll += (Math.atan2(hp - hsb, 1.8) - b.roll) * Math.min(1, dt * 4);
     const g = b.placed.model.group;
@@ -701,7 +703,7 @@ export class Game {
     const can = affordable(r, this.inv);
     this.ghostValid = e.ok && can;
     this.ghostPose = { x: e.x, y: e.y, z: e.z, rot: e.rot };
-    this.ghost!.position.set(e.x, r.type === 'boat' ? waterHeight(e.x, e.z, this.t) + 0.25 : e.y, e.z);
+    this.ghost!.position.set(e.x, r.type === 'boat' ? waterHeight(e.x, e.z, this.t) + BOAT_DRAFT : e.y, e.z);
     this.ghost!.rotation.set(0, e.rot, 0);
     this.ghostSet!(this.ghostValid);
     const costTxt = Object.entries(r.cost).map(([k, v]) => `${RES[k as Resource].icon}${this.inv[k as Resource]}/${v}`).join(' ');

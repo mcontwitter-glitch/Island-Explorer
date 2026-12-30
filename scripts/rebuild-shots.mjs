@@ -42,6 +42,8 @@ for (const v of viewsArg.split(',')) {
     if (v === 'cabin') { const c = g.homeCabin; const a = c.rot + 0.55; home(); g.debug.freeCam([c.x + Math.sin(a) * 10, c.y + 3.0, c.z + Math.cos(a) * 10], [c.x, c.y + 1.4, c.z]); }
     else if (v === 'cabin2') { const c = g.homeCabin; const a = c.rot + Math.PI - 0.7; home(); g.debug.freeCam([c.x + Math.sin(a) * 9, c.y + 2.2, c.z + Math.cos(a) * 9], [c.x, c.y + 1.6, c.z]); }
     else if (v === 'structA') { home(); g.debug.freeCam([P.tx + P.ux * 11 + P.uz * 5, P.ty + 6.5, P.tz + P.uz * 11 - P.ux * 5], [P.tx, P.ty + 4, P.tz]); }
+    else if (v === 'structT') { home(); g.debug.freeCam([P.tx + P.ux * 17 + P.uz * 8, P.ty + 8, P.tz + P.uz * 17 - P.ux * 8], [P.tx, P.ty + 7, P.tz]); }
+    else if (v === 'boat') { home(); g.debug.freeCam([P.bx - P.uz * 7 + P.ux * 2, 2.2, P.bz + P.ux * 7 + P.uz * 2], [P.bx, 0.4, P.bz]); }
     else if (v === 'structB') { home(); g.debug.freeCam([P.wx - P.ux * 4 + P.uz * 11, 4.2, P.wz - P.uz * 4 - P.ux * 11], [P.wx + P.ux * 6, 0.3, P.wz + P.uz * 6]); }
     else if (v === 'coast') { const h = d[0]; const sx = g.spawn.x, sz = g.spawn.z; const ox = sx - h.cx, oz = sz - h.cz, l = Math.hypot(ox, oz); const ux = ox / l, uz = oz / l; home(); g.debug.freeCam([sx + ux * 38 + uz * 14, 7, sz + uz * 38 - ux * 14], [sx - ux * 10, 2.5, sz - uz * 10]); }
     else if (v.startsWith('isle')) { const k = +v.slice(4); const h = d[k]; const ang = 0.8; const r = h.bound * 1.05; const p = [h.cx + Math.cos(ang) * r, Math.max(30, h.R * 0.35), h.cz + Math.sin(ang) * r]; g.debug.teleport(p[0] * 0.9 + h.cx * 0.1, 3, p[2] * 0.9 + h.cz * 0.1); g.debug.freeCam(p, [h.cx, 10, h.cz]); }

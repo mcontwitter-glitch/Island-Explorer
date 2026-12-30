@@ -132,6 +132,15 @@ class B {
 export interface ColliderSpec { x: number; y: number; z: number; hx: number; hy: number; hz: number; ry?: number; rx?: number }
 export interface StructureModel { group: THREE.Group; colliders: ColliderSpec[]; footprint: number }
 
+/** lowest vertex of the leaf (alpha-tested / transparent / "leaf") material groups, so a crown can be lifted clear of a roof */
+function leafMinY(g: THREE.BufferGeometry, mats: THREE.Material[], fallback: number) {
+  const isLeaf = (m: THREE.Material | undefined) => !!m && (m.alphaTest > 0 || m.transparent || /leaf|leaves|foliage/i.test(m.name) || !!(m as THREE.MeshStandardMaterial).alphaMap);
+  const pos = g.getAttribute('position'), idx = g.index; let mn = Infinity;
+  for (const gr of g.groups) { if (!isLeaf(mats[gr.materialIndex ?? 0])) continue;
+    for (let i = gr.start; i < gr.start + gr.count; i++) { const v = idx ? idx.getX(i) : i; mn = Math.min(mn, pos.getY(v)); } }
+  return Number.isFinite(mn) ? mn : fallback;
+}
+
 export function buildStructure(type: StructureType): StructureModel {
   const b = new B();
   const col: ColliderSpec[] = [];
@@ -203,7 +212,7 @@ export function buildStructure(type: StructureType): StructureModel {
           if (lo) { // individual shakes, staggered, slightly varied
             const n = 9, wsh = (D + 1.2) / n;
             for (let j = 0; j < n; j++) { const jo = (k % 2 ? 0.5 : 0) * wsh; const zc = -((D + 1.2) / 2) + wsh * (j + 0.5) + jo; if (zc > (D + 1.2) / 2) continue;
-              b.box('roof', len / rows + 0.2, 0.06 + rand() * 0.025, wsh - 0.025, cx, cy + 0.005 * rand(), zc, 0, 0, -s * slope - 0.03 - rand() * 0.02); }
+              b.box(rand() < 0.22 ? 'plank' : rand() < 0.15 ? 'dark' : 'roof', len / rows + 0.2, 0.07 + rand() * 0.03, wsh - 0.03, cx, cy + 0.008 * rand(), zc, 0, 0, -s * slope - 0.04 - rand() * 0.03); }
           } else b.box('roof', len / rows + 0.18, 0.09, D + 1.2, cx, cy, 0, 0, 0, -s * slope);
         }
         b.box('dark', 0.05, 0.2, D + 1.25, s * (half + 0.03), top + 0.03, 0); // fascia
@@ -219,10 +228,14 @@ export function buildStructure(type: StructureType): StructureModel {
       if (lo) for (const e of [-1, 1]) for (let k = -4; k <= 4; k++) { const x = k * 0.5, hh = rise * (1 - Math.abs(x) / (W / 2)) - 0.05; if (hh > 0.1) b.box('dark', 0.05, hh, 0.04, x, top + hh / 2, e * (D / 2 + 0.08)); }
       // tapered fieldstone chimney with a cap
       const chH = top + rise + 0.6, cxm = W / 2 - 0.9, czm = -D / 2 + 0.8;
-      if (lo) { let y = 0; while (y < chH) { const t = y / chH, w = 0.95 - 0.2 * Math.min(1, t * 1.6), hh = 0.18 + rand() * 0.08;
-          for (let k = 0; k < 2; k++) { const o = (rand() - 0.5) * 0.06; b.box('stone', w * (k ? 1 : 0.55) + o, hh - 0.02, w * (k ? 0.55 : 1) - o, cxm + (k ? 0 : w * 0.22 * (Math.floor(y * 7) % 2 ? 1 : -1)), y + hh / 2, czm + (k ? w * 0.22 * (Math.floor(y * 7) % 2 ? -1 : 1) : 0), (rand() - 0.5) * 0.08); }
-          b.box('stone', w - 0.06, hh - 0.01, w - 0.06, cxm, y + hh / 2, czm); y += hh; } }
-      else b.box('stone', 0.8, chH, 0.8, cxm, chH / 2, czm);
+      { const sh = top - 0.2; // wide firebox below the eave, a sloped shoulder, then a slimmer stack through the roof
+        b.box('stone', 1.0, sh, 1.0, cxm, sh / 2, czm);
+        b.add('stone', new THREE.CylinderGeometry(0.42 * Math.SQRT2, 0.5 * Math.SQRT2, 0.45, 4, 1).rotateY(Math.PI / 4), cxm, sh + 0.22, czm);
+        b.box('stone', 0.76, chH - sh - 0.4, 0.76, cxm, sh + 0.4 + (chH - sh - 0.4) / 2, czm);
+        if (lo) for (let k = 0; k < 14; k++) { const yy = 0.3 + rand() * (chH - 0.6), side = k % 4, ww = yy < sh ? 0.5 : 0.38, o = (rand() - 0.5) * ww * 1.4;
+          const px = side === 0 ? ww + 0.01 : side === 1 ? -ww - 0.01 : o, pz = side === 2 ? ww + 0.01 : side === 3 ? -ww - 0.01 : o;
+          b.box('stone', side < 2 ? 0.06 : 0.22 + rand() * 0.12, 0.13 + rand() * 0.06, side < 2 ? 0.22 + rand() * 0.12 : 0.06, cxm + px, yy, czm + pz); } }
+      b.cyl('dark', 0.13, 0.11, 0.32, cxm, chH + 0.3, czm, 0, 0, 0, 10); // flue pot
       b.box('stone', 0.92, 0.1, 0.92, cxm, chH + 0.05, czm); b.box('dark', 0.36, 0.06, 0.36, cxm, chH + 0.11, czm);
       // porch: deck boards on joists, steps, two posts with knee braces carrying a shake lean-to over the door
       for (let k = 0; k < 6; k++) b.box('plank', 0.33, 0.08, 1.05, -0.84 + k * 0.335, 0.32, D / 2 + 0.75);
@@ -260,13 +273,18 @@ export function buildStructure(type: StructureType): StructureModel {
       // top rail along the walkway
       b.cyl('log', 0.05, 0.05, L, W / 2 + 0.05, 0.92, L / 2, Math.PI / 2, 0, 0);
       for (const s of [-1, 1]) b.box('plank', 0.12, 0.2, L, s * (W / 2 - 0.06), -0.12, L / 2);
-      for (let z = 0.3; z <= L; z += 2.2) for (const s of [-1, 1]) b.cyl('log', 0.13, 0.12, 14, s * (W / 2 + 0.05), -7, z);
+      // solid round piles (thicker, ending in the seabed rather than 14 m stilts), a dark wet/weed band at the waterline and a cap on each
+      for (let z = 0.3; z <= L; z += 2.2) for (const s of [-1, 1]) { const px = s * (W / 2 + 0.05);
+        b.cyl('log', 0.2, 0.18, 3.0, px, -1.25, z); // ~2.7 m below the water: into the shallow seabed, not long stilts
+        b.cyl('dark', 0.215, 0.215, 1.1, px, -0.75, z);
+        b.cyl('dark', 0.2, 0.17, 0.08, px, 0.24, z); }
+      if (GFX.t >= 1) for (let z = 1.4; z < L; z += 2.2) b.cyl('log', 0.17, 0.16, 2.6, 0, -1.4, z); // centre row under the walkway
       for (const s of [-1, 1]) { b.cyl('dark', 0.1, 0.12, 0.6, s * 0.8, 0.3, L - 0.3); }
       for (let z = 2.5; z < L; z += 2.2) b.cyl('rope', 0.03, 0.03, 2.2, W / 2 + 0.05, 0.75, z - 1.1, Math.PI / 2, 0, 0);
       for (let z = 0.3; z <= L; z += 2.2) b.cyl('log', 0.07, 0.07, 0.9, W / 2 + 0.05, 0.45, z);
       // rebuilt: stringers under the deck, cross bracing between the piles and cleats on the end
       for (const s of [-1, 0, 1]) b.box('dark', 0.1, 0.16, L, s * (W / 2 - 0.3), -0.2, L / 2);
-      if (GFX.t >= 1) for (let z = 0.3; z + 2.2 <= L; z += 2.2) for (const s of [-1, 1]) b.box('dark', 0.06, 0.12, 2.6, s * (W / 2 + 0.12), -0.9, z + 1.1, 0, (z / 2.2) % 2 ? 0.55 : -0.55);
+      if (GFX.t >= 1) for (let z = 0.3; z + 2.2 <= L; z += 2.2) for (const s of [-1, 1]) b.box('dark', 0.08, 0.14, 2.5, s * (W / 2 + 0.12), -0.55, z + 1.1, 0, (z / 2.2) % 2 ? 0.4 : -0.4);
       for (const s of [-1, 1]) b.box('metal', 0.08, 0.06, 0.32, s * (W / 2 - 0.2), 0.07, L - 0.6);
       col.push({ x: 0, y: -0.1, z: L / 2, hx: W / 2, hy: 0.1, hz: L / 2 });
       col.push({ x: W / 2 + 0.05, y: 0.5, z: L / 2, hx: 0.06, hy: 0.5, hz: L / 2 });
@@ -276,7 +294,7 @@ export function buildStructure(type: StructureType): StructureModel {
     }
     case 'treehouse': {
       const Hd = 4.6;
-      b.cyl('log', 1.0, 0.75, 9, 0, 4.5, 0, 0, 0, 0, 14);
+      b.cyl('log', 1.05, 0.8, Hd + 0.2, 0, (Hd + 0.2) / 2, 0, 0, 0, 0, 14); // lower trunk (flared base below)
       if (!on(1)) for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; b.cyl('log', 0.45, 0.2, 2.2, Math.cos(a) * 1.1, 0.3, Math.sin(a) * 1.1, Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1); }
       // octagonal deck: radial joists on knee braces, individual boards, a rail with balusters (fewer parts on phones)
       const deckR = 3.2, hi = GFX.t >= 1;
@@ -335,11 +353,29 @@ export function buildStructure(type: StructureType): StructureModel {
       const yaw = -Math.atan2(rz, rx) + Math.PI / 2;
       b.add('plank', new THREE.BoxGeometry(1.3, 0.12, rampLen), mx, Hd / 2, mz, yaw, ang, 0);
       for (let k = 0; k < 9; k++) { const t = k / 8; b.box('dark', 1.35, 0.05, 0.06, rx * (deckR - 0.2 + run * (1 - t)), Hd * t + 0.08, rz * (deckR - 0.2 + run * (1 - t)), yaw); }
-      // canopy above
-      const tm = A.models.tree_a[0]; const can = fitted(tm, 10.5); can.translate(0, 2.6, 0); // canopy lifted clear of the hut
+      // the tree carries on up through the hut roof into a full crown: upper trunk, spreading limbs, and leaf masses
+      // whose lowest leaves start well above the hut's ridge so the hut stays in view
+      const roofTop = Hd + 0.1 + 2.0 + 1.05 + 0.2, leafBase = roofTop + 1.1;
+      const tm = A.models.tree_a[0];
+      const crown = (h: number, x: number, z: number, base: number, ry: number) => {
+        const c = fitted(tm, h); c.computeBoundingBox(); const bb = c.boundingBox!;
+        c.translate(-(bb.min.x + bb.max.x) / 2, 0, -(bb.min.z + bb.max.z) / 2); c.rotateY(ry);
+        const lm = leafMinY(c, tm.mats, bb.min.y + (bb.max.y - bb.min.y) * 0.35); c.translate(x, base - lm, z); return c;
+      };
+      const topY = leafBase + 2.6;
+      b.cyl('log', 0.8, 0.5, topY - Hd, 0, Hd + (topY - Hd) / 2, 0, 0, 0, 0, 14); // upper trunk
+      const limbs: [number, number, number, number][] = [[0.5, 0.75, 4.2, Hd + 3.4], [2.3, 0.85, 3.8, Hd + 3.9], [3.6, 0.7, 4.0, Hd + 3.2], [5.0, 0.9, 3.6, Hd + 4.3], [1.4, 0.35, 3.0, topY - 0.8]];
+      for (const [a, t, len, y] of limbs) { const dx = Math.sin(t) * Math.cos(a), dy = Math.cos(t), dz = Math.sin(t) * Math.sin(a);
+        b.cyl('log', 0.3, 0.1, len, dx * len / 2, y + dy * len / 2, dz * len / 2, 0, -a, -t, 10);
+        if (hi) { const l2 = len * 0.55, a2 = a + 0.6, t2 = t + 0.25; const bx = dx * len * 0.6, by = y + dy * len * 0.6, bz = dz * len * 0.6;
+          b.cyl('log', 0.12, 0.05, l2, bx + Math.sin(t2) * Math.cos(a2) * l2 / 2, by + Math.cos(t2) * l2 / 2, bz + Math.sin(t2) * Math.sin(a2) * l2 / 2, 0, -a2, -t2, 8); } }
       const g = b.build();
-      const canMesh = new THREE.Mesh(can, tm.mats);
-      canMesh.castShadow = true; g.add(canMesh);
+      const crowns = [crown(9.5, 0, 0, leafBase, 0)];
+      if (hi) crowns.push(crown(7.0, 2.6, 1.8, leafBase - 0.2, 1.9), crown(6.5, -2.2, 2.0, leafBase + 0.4, 3.7), crown(6.0, 0.8, -2.8, leafBase + 0.8, 5.1));
+      // side crowns are leaf masses only (their own trunk parts hidden) so no stray trunks float in the air
+      const hidden = new THREE.MeshBasicMaterial({ visible: false });
+      const leafOnly = tm.mats.map(m => (m.alphaTest > 0 || m.transparent || /leaf|leaves|foliage/i.test(m.name) || !!(m as THREE.MeshStandardMaterial).alphaMap) ? m : hidden);
+      crowns.forEach((c, i) => { const m = new THREE.Mesh(c, i ? leafOnly : tm.mats); m.castShadow = true; g.add(m); });
       if (on(1)) { addScan(g, 'root_cluster_01', 4.6, 0, -0.15, 0, 0.4, true); addScan(g, 'barrel_01', 0.8, -1.4, Hd + 0.09, 0.6, 0.3); addScan(g, 'lantern_01', 0.3, 0.2, Hd + 0.09, 1.3, 0.8); }
       col.push({ x: 0, y: 3, z: 0, hx: 0.85, hy: 3, hz: 0.85 });
       col.push({ x: 0, y: Hd, z: 0, hx: deckR * 0.75, hy: 0.09, hz: deckR * 0.75, ry: Math.PI / 8 });

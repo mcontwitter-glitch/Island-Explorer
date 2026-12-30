@@ -6,21 +6,23 @@ import type { Post } from '../core/post';
 
 interface Theme { sun: string; sunI: number; fog: string; fogD: number; env: number; bg: number; tint: [number, number, number]; sat: number; con: number }
 export const THEMES: Record<string, Theme> = {
-  // saturation kept modest: above ~1.2 sunlit grass turns neon on slopes
-  // home / open sea: clear tropical noon, turquoise haze, punchy but clean (leans on the tropical reference shots)
-  Home:     { sun: '#fff1da', sunI: 4.7, fog: '#a4d0ea', fogD: 0.00030, env: 0.80, bg: 1.00, tint: [0.99, 1.01, 1.01], sat: 1.14, con: 1.08 },
-  // golden alpine afternoon, cool blue distance
-  Mountain: { sun: '#ffdcae', sunI: 5.2, fog: '#9fbcd2', fogD: 0.00055, env: 0.82, bg: 0.96, tint: [1.03, 1.00, 0.95], sat: 1.12, con: 1.14 },
-  // pale low-contrast winter light, icy fog
-  Frozen:   { sun: '#e2ecff', sunI: 4.3, fog: '#d2e2f2', fogD: 0.00095, env: 1.05, bg: 1.06, tint: [0.93, 0.99, 1.09], sat: 0.98, con: 1.06 },
-  // hot amber sun, dusty haze
-  Desert:   { sun: '#ffcf94', sunI: 5.9, fog: '#e6c69c', fogD: 0.00075, env: 0.80, bg: 1.00, tint: [1.09, 1.00, 0.86], sat: 1.12, con: 1.20 },
-  // humid toxic-green swamp light
-  Slime:    { sun: '#e4ffb0', sunI: 4.3, fog: '#9cc48c', fogD: 0.00110, env: 0.78, bg: 0.90, tint: [0.95, 1.04, 0.93], sat: 1.10, con: 1.10 },
-  // ember-red sun through ash, dark smoky haze
-  Lava:     { sun: '#ff935a', sunI: 4.1, fog: '#8a7268', fogD: 0.00085, env: 0.6, bg: 0.72, tint: [1.13, 0.92, 0.83], sat: 1.18, con: 1.24 },
-  // crisp lilac-white jewel light
-  Diamond:  { sun: '#f4ecff', sunI: 5.0, fog: '#c8caf2', fogD: 0.00060, env: 1.08, bg: 1.05, tint: [0.98, 0.98, 1.08], sat: 1.14, con: 1.10 },
+  // Mood comes from sun colour/strength, IBL level, fog density and the grade (whose tint also colours the sky).
+  // Fog colours stay close to the sky's own horizon tone so distant sea never forms a hard coloured band;
+  // saturation stays near neutral (above ~1.2 sunlit grass turns neon). The sun direction is fixed (terrain AO is baked to it).
+  // home / open sea: clean tropical late morning, light turquoise haze
+  Home:     { sun: '#fff0d8', sunI: 4.6, fog: '#a9d1e8', fogD: 0.00028, env: 0.82, bg: 1.00, tint: [1.00, 1.00, 1.00], sat: 1.06, con: 1.06 },
+  // golden alpine afternoon: warm low-feeling sun, cool blue-grey distance, crisp contrast
+  Mountain: { sun: '#ffcf96', sunI: 5.3, fog: '#adbfcf', fogD: 0.00050, env: 0.70, bg: 0.92, tint: [1.06, 1.00, 0.91], sat: 1.04, con: 1.14 },
+  // pale overcast winter: weak blue-white sun, soft bright fog, low contrast, desaturated
+  Frozen:   { sun: '#dde8ff', sunI: 3.4, fog: '#d3dfea', fogD: 0.00115, env: 1.12, bg: 1.05, tint: [0.91, 0.98, 1.10], sat: 0.80, con: 0.96 },
+  // hot amber afternoon, sandy haze
+  Desert:   { sun: '#ffc888', sunI: 6.0, fog: '#d9c6a8', fogD: 0.00080, env: 0.78, bg: 1.00, tint: [1.12, 1.01, 0.84], sat: 1.00, con: 1.16 },
+  // humid swamp: muted olive light, thick grey-green air
+  Slime:    { sun: '#eaf2c4', sunI: 3.7, fog: '#a8b8a0', fogD: 0.00130, env: 0.70, bg: 0.86, tint: [0.96, 1.03, 0.90], sat: 0.90, con: 1.04 },
+  // smoky dusk: ember sun through ash, warm grey haze (no brown band), dimmer sky
+  Lava:     { sun: '#ff9c66', sunI: 3.9, fog: '#a39894', fogD: 0.00070, env: 0.55, bg: 0.70, tint: [1.12, 0.95, 0.88], sat: 0.96, con: 1.12 },
+  // crisp cool jewel light: bright white sun, lilac-blue air, clean contrast
+  Diamond:  { sun: '#f6f0ff', sunI: 5.2, fog: '#bcc6ea', fogD: 0.00050, env: 1.10, bg: 1.06, tint: [0.97, 0.97, 1.09], sat: 1.06, con: 1.10 },
 };
 interface Def { idx: number; biome: string; cx: number; cz: number; bound: number }
 const cA = new THREE.Color(), cB = new THREE.Color(), cS = new THREE.Color(), cF = new THREE.Color();

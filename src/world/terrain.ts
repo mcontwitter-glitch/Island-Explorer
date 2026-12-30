@@ -170,7 +170,12 @@ float mossW = meadow * rockW * smoothstep(0.62, 0.9, gN.y + (nB.g - 0.5) * 0.3) 
   float hangingMoss = smoothstep(0.49, 0.64, hang.g + (nB.r - 0.5) * 0.22) * smoothstep(0.12, 0.40, gN.y);
   mossW = max(smoothstep(0.43, 0.78, gN.y + (hang.r - 0.5) * 0.32), hangingMoss * 0.88) * rockW * step(0.8, wp.y);
   M.c = mix(M.c, G.c * vec3(0.65, 0.85, 0.52), 0.55) * 1.35;
-  G.c = mix(vec3(dot(G.c, vec3(0.3, 0.59, 0.11))), G.c, 1.0) * vec3(0.78, 0.98, 0.65);
+  // natural meadow green (was neon lime): less yellow, a touch deeper, with cooler shade so it reads like real grass
+  G.c = mix(vec3(dot(G.c, vec3(0.3, 0.59, 0.11))), G.c, 0.72) * vec3(0.60, 0.74, 0.47);
+  // slopes: blend a triplanar grass sample in so the top-down projection doesn't smear down the hillsides
+  if (gN.y < 0.9) { Smp Gt = triS(uLay.y, wp, gN, 0.42); vec3 gt = mix(vec3(dot(Gt.c, vec3(0.3, 0.59, 0.11))), Gt.c, 0.8) * vec3(0.8, 0.9, 0.66) * vec3(0.60, 0.74, 0.47);
+    float sm = smoothstep(0.9, 0.62, gN.y); G.c = mix(G.c, gt, sm); G.n = normalize(mix(G.n, normalize(Gt.n - (gN - vec3(0.0, 1.0, 0.0))), sm)); G.h = mix(G.h, Gt.h, sm); }
+  G.n = normalize(mix(vec3(0.0, 1.0, 0.0), G.n, 0.7)); // calmer grass normals: less glitter/speckle
   F.c *= vec3(0.58, 0.72, 0.42);
   dirt *= 0.25;
 #endif
@@ -183,7 +188,7 @@ ws = max(hs - hm0, 0.0) * step(0.001, ws); ww = max(hw - hm0, 0.0) * step(0.001,
 float wt = wr + wg + wf + ws + ww + wx + wm + 1e-4;
 vec3 c = (R.c * uTint[0] * wr + G.c * uTint[1] * wg + F.c * uTint[1] * wf + S.c * uTint[2] * ws + W.c * uTint[2] * ww * 0.92 + X.c * uTint[3] * wx + M.c * wm) / wt;
 vec3 nW = normalize((R.n * wr + G.n * wg + F.n * wf + S.n * ws + W.n * ww + X.n * wx + M.n * wm) / wt);
-float tRough = (uRough[int(uLay.x)] * wr + uRough[int(uLay.y)] * (wg + wf) + uRough[int(uLay.z)] * ws + uRough[1] * ww + uRough[int(uLay.w)] * wx + uRough[4] * wm) / wt;
+float tRough = (uRough[int(uLay.x)] * wr + (int(uLay.y) == 2 ? 0.95 : uRough[int(uLay.y)]) * (wg + wf) + uRough[int(uLay.z)] * ws + uRough[1] * ww + uRough[int(uLay.w)] * wx + uRough[4] * wm) / wt;
 // re-orient the planar normals around the geometric normal (cheap reorientation)
 nW = normalize(nW + (gN - vec3(0.0, 1.0, 0.0)) * (1.0 - wr / wt));
 // macro brightness variation (aerial)
@@ -195,7 +200,7 @@ c *= 0.88 + 0.24 * nA.r;
   c *= mix(vec3(1.0), accent, aw);
   // height-texture cavity shading so relief reads (crevices darker, ridges brighter)
   float hh = (R.h * wr + G.h * wg + F.h * wf + S.h * ws + W.h * ww + X.h * wx + M.h * wm) / wt;
-  c *= 0.72 + 0.5 * hh;
+  c *= mix(0.72 + 0.5 * hh, 0.86 + 0.26 * hh, (wg + wf) / wt); // grass: gentler height speckle
   c *= 1.08;
 }
 // biome specials
